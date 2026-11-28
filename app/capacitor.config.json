@@ -1,9 +1,9 @@
 {
-  "appId": "app.perfectseason.coach",
+  "appId": "com.filipmitic.perfectseason",
   "appName": "Perfect Season",
   "webDir": "www",
   "server": {
-    "url": "https://REPLACE-WITH-YOUR-VERCEL-DOMAIN.vercel.app",
+    "url": "https://basketball-champion-simulator.vercel.app",
     "cleartext": false
   },
   "android": {
