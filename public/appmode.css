@@ -1,8 +1,9 @@
 /* Android app layout. Everything here is scoped to body.app, so the website is untouched. */
 #tabs,#sheet{display:none}
-body.app{-webkit-tap-highlight-color:transparent;overscroll-behavior-y:contain;-webkit-user-select:none;user-select:none}
+/* No overscroll-behavior and no touch-action here: on body they stop the page from scrolling in the WebView. */
+html:has(body.app),body.app{overflow-x:clip}
+body.app{-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
 body.app input,body.app textarea{-webkit-user-select:text;user-select:text}
-body.app button,body.app .btn{touch-action:manipulation}
 
 /* header: icon on the left, level, coins and name on the right */
 body.app #top{padding:8px 12px;gap:8px;backdrop-filter:none;background:#0f141d}
@@ -27,6 +28,7 @@ body.app.hastabs{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 /* bottom sheets (squad, account) */
 body.app #sheet.on{display:block;position:fixed;inset:0;z-index:60;background:rgba(5,7,10,.72)}
 #sheet .sh{position:absolute;left:0;right:0;bottom:0;max-height:90%;overflow:auto;background:var(--panel);border-radius:16px 16px 0 0;border-top:2px solid var(--amber);padding:14px 14px calc(20px + env(safe-area-inset-bottom))}
+#sheet .shg{width:44px;height:5px;border-radius:3px;background:var(--line2);margin:-4px auto 12px}
 #sheet .shh{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
 #sheet .shh h2{font-size:24px!important}
 #sheet .shn{display:grid;gap:2px;margin-bottom:14px}
@@ -47,23 +49,30 @@ body.app #app{padding:12px 14px}
 .am-t em{font-style:normal;color:var(--amber)}
 .am-s{color:var(--mute);font-size:14px}
 .am-sec .eyebrow{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:8px}
-.am-eras{display:flex;gap:8px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none}
-.am-eras::-webkit-scrollbar{display:none}
-.am-eras button{flex:none;min-height:42px;padding:0 16px;border-radius:99px;border:1px solid var(--line2);background:var(--panel2);color:var(--text);font-family:var(--display);font-weight:700;font-size:17px;letter-spacing:.04em;cursor:pointer}
-.am-eras button.on{background:var(--amber);border-color:var(--amber);color:#1a1200}
-.am-custom{margin:2px 0 8px}
-.am-custom summary{color:var(--mute);font-size:14px;padding:6px 0;cursor:pointer}
+.am-eras{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.am-eras .et{display:grid;gap:1px;justify-items:center;padding:7px 2px 6px;border-radius:10px;border:1px solid var(--line2);background:var(--panel2);color:var(--text);cursor:pointer}
+.am-eras .et b{font-family:var(--display);font-weight:700;font-size:18px;letter-spacing:.03em;line-height:1.05}
+.am-eras .et span{font-size:10.5px;color:var(--mute);white-space:nowrap}
+.am-eras .et.on{background:var(--amber);border-color:var(--amber);color:#1a1200}
+.am-eras .et.on span{color:#4a3500}
+.am-sec .range{margin:10px 10px 0}
 .am .note{font-size:12.5px;margin:0}
 .am-modes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.am-mode{display:grid!important;grid-template-columns:1fr!important;gap:3px!important;padding:12px!important;text-align:left;min-height:66px}
-.am-mode b{font-family:var(--display);font-size:20px;text-transform:uppercase;letter-spacing:.04em}
-.am-mode span{font-size:12.5px;color:var(--mute);line-height:1.25}
+.am-mode{display:grid!important;grid-template-columns:42px minmax(0,1fr)!important;gap:10px!important;padding:10px!important;text-align:left;align-items:center}
+.am-mode .mi{width:42px;height:42px}
+.am-mode .mi svg{width:28px;height:28px}
+.am-mode .mt{display:grid;gap:3px;min-width:0;justify-items:start}
+.am-mode h3{font-size:22px;line-height:1}
+.am-mode .tag{font-size:10px;letter-spacing:.04em;padding:1px 7px;white-space:nowrap}
 .am-mode.on{border-color:var(--amber);box-shadow:0 0 0 1px var(--amber)}
+.am-mode::after,.am-mode.on::after{display:none}
+.am-minfo{min-height:0}
+.am-minfo:empty{display:none}
 .am .go{min-height:58px;font-size:22px;width:100%;margin-top:auto;flex:none}
 body.app .acct a.btn{text-decoration:none}
 .llist{display:grid;gap:0}
 .lrow{display:grid;grid-template-columns:30px minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:10px 2px;border-bottom:1px solid var(--line)}
-.lrow:has(.ln:empty){grid-template-columns:minmax(0,1fr) auto auto}
+.lrow.nn{grid-template-columns:minmax(0,1fr) auto auto}
 .ln{color:var(--mute);font-family:var(--display);font-weight:700;font-size:17px}
 .lw{display:grid;min-width:0;font-weight:600}
 .lw>span,.lw{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -89,7 +98,6 @@ body.app .adr .reelbox #reelC svg{width:40px;height:40px}
 .chip.hot{border-color:var(--hot);color:var(--hot)}
 body.app .achips .chip{min-height:38px;padding:0 14px}
 body.app .mini{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:0;cursor:pointer}
-body.app .adr .mini::before{content:"Squad \00b7  tap to open the court";grid-column:1/-1;color:var(--mute);font-size:11px;letter-spacing:.1em;text-transform:uppercase}
 .plist{display:grid;gap:8px}
 .prow{--h:210;position:relative;display:grid;grid-template-columns:46px minmax(0,1fr) auto;gap:4px 12px;align-items:center;text-align:left;width:100%;padding:8px 12px;border-radius:12px;border:1px solid var(--line2);background:linear-gradient(90deg,hsla(var(--h),45%,22%,.55),var(--panel2) 60%);cursor:pointer;color:var(--text)}
 .prow.sel{border-color:var(--amber);box-shadow:0 0 0 2px var(--amber)}
@@ -107,6 +115,32 @@ body.app .adr .mini::before{content:"Squad \00b7  tap to open the court";grid-co
 .prow .pgrid b{display:block;color:var(--text);font-size:14px}
 .prow .tdesc{display:block}
 
-#sheet .court{max-width:320px;margin-left:auto;margin-right:auto}
-#sheet .bench{max-width:360px;margin-left:auto;margin-right:auto}
+#sheet .court,.adr .court{max-width:310px;margin-left:auto;margin-right:auto}
+#sheet .bench,.adr .bench{max-width:360px;margin-left:auto;margin-right:auto}
 body.app .adr .reelbox{min-height:60px}
+
+/* draft: the court behind, a layer with the roll on top */
+.adr .courtp{position:static;padding:10px}
+.adr:not(.placing):not(.moving) .courthint{display:none}
+.adr.placing .court{box-shadow:0 0 0 2px var(--amber)}
+.lyr{position:fixed;left:0;right:0;bottom:0;z-index:42;height:74dvh;display:flex;flex-direction:column;background:var(--panel);border-radius:18px 18px 0 0;border-top:2px solid var(--amber);box-shadow:0 -10px 30px rgba(0,0,0,.55)}
+.lyr.up{animation:lyrUp .26s ease-out}
+@keyframes lyrUp{from{transform:translateY(40%)}to{transform:none}}
+.lyr.min{height:auto}
+.lyr.min .lyr-b{display:none}
+.lyr-h{flex:none;display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:40px;background:none;border:0;color:var(--mute);cursor:pointer;padding:0 14px}
+.lyr.min .lyr-h{min-height:52px;padding-bottom:env(safe-area-inset-bottom);justify-content:space-between}
+.lyr-h .chev{width:14px;height:14px;border-right:3px solid var(--amber);border-bottom:3px solid var(--amber);transform:rotate(45deg) translate(-3px,-3px);flex:none}
+.lyr.min .lyr-h .chev{transform:rotate(-135deg) translate(-3px,-3px)}
+.lyr-t{font-family:var(--display);font-weight:700;font-size:19px;color:var(--text);text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lyr-b{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;padding:0 12px}
+.lyr .reelbox{flex:none;min-height:60px;padding:8px 14px}
+.lyr .reelbox .v{font-size:24px}
+.lyr .reelbox .y{font-size:34px}
+.lyr .reelbox #reelC svg{width:40px;height:40px}
+.lyr .achips{flex:none}
+.lyr-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;margin:0 -12px;padding:0 12px 6px}
+.lyr-f{flex:none;display:flex;align-items:center;gap:10px;margin:0 -12px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:#0b1220;border-top:1px solid var(--line2);min-height:66px}
+.lyr-f .btn.pri{min-height:48px;padding:0 24px;font-size:18px}
+body.app:has(.lyr){padding-bottom:calc(74dvh + 10px)}
+body.app:has(.lyr.min){padding-bottom:calc(64px + env(safe-area-inset-bottom))}

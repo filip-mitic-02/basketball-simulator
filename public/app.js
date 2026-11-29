@@ -187,9 +187,10 @@
   function go(screen) { S.screen = screen; render(); window.scrollTo(0, 0); }
   function render() {
     if (S.screen !== 'game') stopLive();
+    const lst = APP && document.querySelector('.lyr-list'), lst0 = lst ? lst.scrollTop : 0;
     app.innerHTML = (SCREENS[S.screen] || SCREENS.menu)();
     if (AFTER[S.screen]) AFTER[S.screen]();
-    if (APP) { renderTabs(); refreshSheet(); }
+    if (APP) { const l2 = document.querySelector('.lyr-list'); if (l2 && lst0) l2.scrollTop = lst0; renderTabs(); refreshSheet(); }
   }
   function setPool() { S.pool = S.teams.filter(t => t.season >= S.from && t.season <= S.to); }
   function posChips(p) {
@@ -278,7 +279,8 @@
 
   function rangeHtml() {
     const pc = y => ((y - CF().minY) / (CF().maxY - CF().minY) * 100);
-    const ticks = CF().ticks.map(y => `<span style="left:${pc(y)}%">${y}</span>`).join('');
+    const tk = APP ? CF().ticks.filter((y, i, t) => !(t[i + 1] && pc(t[i + 1]) - pc(y) < 10)) : CF().ticks;   // the phone is narrow: drop a tick that would touch the next one
+    const ticks = tk.map(y => `<span style="left:${pc(y)}%">${y}</span>`).join('');
     return `<div class="range" id="range"><div class="track"><div class="fill" id="rfill" style="left:${pc(S.from)}%;right:${100 - pc(S.to)}%"></div></div>
       <input type="range" id="rf" min="${CF().minY}" max="${CF().maxY}" value="${S.from}" aria-label="From season">
       <input type="range" id="rt" min="${CF().minY}" max="${CF().maxY}" value="${S.to}" aria-label="To season"><div class="ticks">${ticks}</div></div>`;
@@ -286,6 +288,7 @@
   function eraInfo() {
     const n = S.pool.length;
     const lim = S.comp === 'nba' && S.from < 1974;
+    if (APP) return n < MIN_POOL ? '<b class="warn">Widen the range (at least ' + MIN_POOL + ' needed).</b>' : '';
     return `${n} team-seasons in the pool. ` + (n < MIN_POOL ? '<b class="warn">Widen the range (at least ' + MIN_POOL + ' needed).</b> ' : '') + (lim ? 'Before 1974 the database has no blocks, steals or turnovers, so those players have limited stats.' : S.comp === 'el' && S.from < 2016 ? 'Before 2016 a season is about 20 games (group stage and Top 16), so older ratings are estimated a little more cautiously. Players who changed clubs mid-season are left out.' : 'Full statistics for every player.');
   }
   SCREENS.menu = () => {
@@ -317,7 +320,7 @@
       <section class="side">
         <div class="eyebrow">Draft mode</div>
         <div class="modes">
-          <button class="mode ${!S.hard ? 'on' : ''}" data-a="hard" data-v="0"><span class="mi">${ICON_OPEN}</span><span class="mt"><span class="mh"><h3>Normal</h3><span class="tag">Full information</span></span><p>See every player's stats and overall before you pick.</p></span></button>
+          <button class="mode ${!S.hard ? 'on' : ''}" data-a="hard" data-v="0"><span class="mi">${ICON_OPEN}</span><span class="mt"><span class="mh"><h3>Normal</h3><span class="tag">Full info</span></span><p>See every player's stats and overall before you pick.</p></span></button>
           <button class="mode ${S.hard ? 'on' : ''}" data-a="hard" data-v="1"><span class="mi">${ICON_BLIND}</span><span class="mt"><span class="mh"><h3>Hard</h3><span class="tag hot">Score x1.5</span></span><p>Stats and overalls are hidden. One Scout per draft reveals a full roll.</p></span></button>
         </div>
         <div class="note" style="margin:10px 0 18px">The season plays exactly the same in both modes. Hard only changes how you draft.</div>
@@ -368,7 +371,7 @@
     const D = S.D;
     if (D.phase === 'spinning' || D.round >= 10) return;
     if (isRespin && D.skips <= 0) return;
-    D.phase = 'spinning'; D.sel = null; D.err = null; render();
+    D.phase = 'spinning'; D.sel = null; D.err = null; D.placing = false; D.layerMin = false; render();
     let final;
     if (D.id) {                                   // signed in: the server rolls with a secret only it knows
       try {
@@ -482,7 +485,7 @@
   function spotHtml(pos, p, st, ghost, bench, pi) {
     // st: '' | 'ok' (can be placed here) | 'lock' (selected player cannot play here) | 'pick' (chosen target)
     const vis = !S.hard || S.revealed;
-    const act = st === 'mvok' ? `data-a="mvto" data-v="${pos}"` : st === 'ok' || st === 'pick' ? `data-a="place" data-v="${pos}"` : 'disabled';
+    const act = st === 'mvok' ? `data-a="mvto" data-v="${pos}"` : st === 'ok' || st === 'pick' ? `data-a="${APP ? 'pickat' : 'place'}" data-v="${pos}"` : 'disabled';
     const tag = bench ? 'onbench' : 'oncourt', sz = bench ? 54 : 64;
     const pos0 = bench ? '' : `style="left:${SPOT[pos][0]}%;top:${SPOT[pos][1]}%"`;
     const lab = (pl, who) => `<span class="pp"><span class="pl">${pl}</span>${who && vis ? `<span class="ovr ${ovrCls(dp(who))}">${dp(who)}</span>` : ''}</span>`;
@@ -512,7 +515,7 @@
     P.forEach((p, i) => { byPos[as[i] || E.eligible(p)[0]].push(p); });
     const vis = !S.hard || S.revealed;
     const mover = D.mv != null && P[D.mv] ? P[D.mv] : null, moverPos = mover ? as[D.mv] : null;
-    const sp = !mover && D.phase === 'choose' && D.sel != null ? D.cur.players[D.sel] : null;
+    const sp = !mover && D.phase === 'choose' && D.sel != null && (!APP || D.placing) ? D.cur.players[D.sel] : null;
     const fp = sp ? fitPositions(sp) : [];
     const mvT = mover ? Core.origElig(mover).filter(x => x !== moverPos) : [];
     const stOf = pos => !sp ? '' : (fp.includes(pos) ? (D.selPos === pos ? 'pick' : 'ok') : 'lock');
@@ -535,7 +538,7 @@
       return spotHtml(pos, null, sp ? 'lock' : '', null, k === 1);
     };
     const avg = P.length && vis ? (P.reduce((a, p) => a + dp(p), 0) / P.length).toFixed(1) : '--';
-    const hint = mover ? `Moving <b>${esc(mover.name)}</b> (now ${moverPos}). Click a lit spot to move him there, or a player to swap places. Click him again to cancel.` : sp ? `<b>${esc(sp.name)}</b> can play ${fp.length ? fp.map(x => `<b>${x}</b>`).join(', ') : 'nowhere (no open spot)'}. Click a lit spot to choose where he goes.` : 'Draft two players at every position. Versatile players can fill more than one spot, so you cannot stack five centers.';
+    const hint = mover ? `Moving <b>${esc(mover.name)}</b> (now ${moverPos}). ${APP ? 'Tap' : 'Click'} a lit spot to move him there, or a player to swap places. ${APP ? 'Tap' : 'Click'} him again to cancel.` : sp ? `<b>${esc(sp.name)}</b> can play ${fp.length ? fp.map(x => `<b>${x}</b>`).join(', ') : 'nowhere (no open spot)'}. ${APP ? 'Tap' : 'Click'} a lit spot to choose where he goes.` : 'Draft two players at every position. Versatile players can fill more than one spot, so you cannot stack five centers.';
     return `<div class="panel courtp"><div class="eyebrow">Your team &middot; ${P.length}/10</div>
       <div class="court ${sp ? 'picking' : ''}">${COURT_SVG}${E.POS.map(pos => cell(pos, 0)).join('')}</div>
       <div class="bench-h"><span>Bench</span></div>
@@ -598,14 +601,15 @@
   }
   function sheetHtml() {
     if (S.sheet === 'squad' && S.D) {
-      return `<div class="shh"><h2>Your squad &middot; ${S.D.picks.length}/10</h2><button class="btn sm" data-a="sheetclose">Close</button></div>${rosterPanel()}${teamReport(S.D.picks, 'Team report')}`;
+      return `<div class="shg"></div><div class="shh"><h2>Your squad &middot; ${S.D.picks.length}/10</h2></div>${rosterPanel()}${teamReport(S.D.picks, 'Team report')}`;
     }
+    if (S.sheet === 'report' && S.D) return `<div class="shg"></div>${teamReport(S.D.picks, 'Team report')}`;
     if (S.sheet === 'account') {
       const p = S.prog;
       const head = S.acct ? `<div class="shn"><span style="${fxStyle(eqItem(p && p.equipped, 'namefx').id)}">${esc(S.acct.name)}</span>${p ? `<small>Level ${p.level} &middot; ${p.coins} coins</small>` : ''}</div>`
         : `<div class="shn"><span>Guest</span><small>Results and progress are not saved.</small></div>`;
       const login = S.acct ? '' : (window.Ads && Ads.native ? '<button class="btn pri" data-a="nativelogin">Sign in with Google</button>' : '<a class="btn pri" href="/api/auth/login">Sign in with Google</a>');
-      return `<div class="shh"><h2>Account</h2><button class="btn sm" data-a="sheetclose">Close</button></div>${head}
+      return `<div class="shg"></div><div class="shh"><h2>Account</h2></div>${head}
         <div class="shl">${login}<button class="btn" data-a="acctrules">Rules</button><a class="btn" href="/privacy" target="_blank" rel="noopener">Privacy policy</a>
         ${S.acct ? '<button class="btn" data-a="acctlogout">Sign out</button><button class="btn danger" data-a="acctdel">Delete my account and data</button>' : ''}</div>`;
     }
@@ -614,11 +618,12 @@
   function refreshSheet() {
     let el = document.getElementById('sheet');
     if (!el) { el = document.createElement('div'); el.id = 'sheet'; el.setAttribute('data-a', 'sheetclose'); el.innerHTML = '<div class="sh" data-a="noop"></div>'; document.body.appendChild(el); }
-    if (S.sheet === 'squad' && S.screen !== 'draft') S.sheet = null;
+    if ((S.sheet === 'squad' || S.sheet === 'report') && S.screen !== 'draft') S.sheet = null;
     const h = S.sheet ? sheetHtml() : '';
     el.classList.toggle('on', !!h);
     if (h) { const sh = el.firstChild, y = sh.scrollTop; sh.innerHTML = h; sh.scrollTop = y; }
   }
+  const MODE_TXT = ['See every player\'s stats and overall before you pick. The season plays exactly the same in both modes.', 'Stats and overalls are hidden. One Scout per draft reveals a full roll. The season plays the same; your score is multiplied by 1.5.'];
   function appMenu() {
     const runs = (S.runs || []).filter(r => (r.comp || 'nba') === S.comp);
     const best = runs.slice().sort((a, b) => (b.score || 0) - (a.score || 0))[0];
@@ -627,18 +632,19 @@
       <div class="am-hero"><div class="am-t">Draft 10. Coach them to <em>${RL().games}-0</em>.</div>
         <div class="am-s">${S.acct ? (best ? 'Your best: <b class="led">' + best.w + '-' + best.l + '</b> &middot; ' + esc(trRes(best.res)) : 'No saved seasons yet.') : 'Guest: results are not saved.'}</div></div>
       <section class="am-sec"><div class="eyebrow">Era <span class="led num" id="yrtxt">${S.from === CF().minY && S.to === CF().maxY ? 'All-Time' : S.from + ' &ndash; ' + S.to}</span></div>
-        <div class="am-eras" id="presets">${CF().presets.map(p => `<button class="${S.from === p[1] && S.to === p[2] ? 'on' : ''}" data-a="preset" data-f="${p[1]}" data-t="${p[2]}">${p[0]}</button>`).join('')}</div>
-        <details class="am-custom"><summary>Custom range</summary>${rangeHtml()}</details>
+        <div class="am-eras" id="presets" style="grid-template-columns:repeat(${CF().presets.length === 4 ? 4 : 3},minmax(0,1fr))">${CF().presets.map(p => `<button class="et ${S.from === p[1] && S.to === p[2] ? 'on' : ''}" data-a="preset" data-f="${p[1]}" data-t="${p[2]}"><b>${p[0]}</b><span>${p[1]}&ndash;${p[2]}</span></button>`).join('')}</div>
+        ${rangeHtml()}
         <div class="note" id="eranote">${eraInfo()}</div></section>
       <section class="am-sec"><div class="eyebrow">Draft mode</div>
         <div class="am-modes">
-          <button class="mode am-mode ${!S.hard ? 'on' : ''}" data-a="hard" data-v="0"><b>Normal</b><span>Full stats visible</span></button>
-          <button class="mode am-mode ${S.hard ? 'on' : ''}" data-a="hard" data-v="1"><b>Hard</b><span>Stats hidden &middot; score x1.5</span></button>
-        </div></section>
+          <button class="mode am-mode ${!S.hard ? 'on' : ''}" data-a="hard" data-v="0"><span class="mi">${ICON_OPEN}</span><span class="mt"><h3>Normal</h3><span class="tag">Full info</span></span></button>
+          <button class="mode am-mode ${S.hard ? 'on' : ''}" data-a="hard" data-v="1"><span class="mi">${ICON_BLIND}</span><span class="mt"><h3>Hard</h3><span class="tag hot">Score x1.5</span></span></button>
+        </div>
+        <div class="note am-minfo" id="modeinfo">${S.modeShown ? MODE_TXT[S.hard ? 1 : 0] : ''}</div></section>
       <button class="btn pri go" data-a="start" id="startbtn" ${S.pool.length < MIN_POOL ? 'disabled' : ''}>Start draft</button><p class="note" id="startErr" role="alert"></p>
     </div>`;
   }
-  const rkRow = (n, who, sub, rec, sc) => `<div class="lrow"><span class="ln num">${n}</span><span class="lw">${who}<small>${sub}</small></span><span class="lr num">${rec}</span><span class="ls num">${sc}</span></div>`;
+  const rkRow = (n, who, sub, rec, sc) => `<div class="lrow ${n === '' ? 'nn' : ''}">${n === '' ? '' : `<span class="ln num">${n}</span>`}<span class="lw">${who}<small>${sub}</small></span><span class="lr num">${rec}</span><span class="ls num">${sc}</span></div>`;
   SCREENS.ranks = () => {
     const mine = S.rk === 'mine';
     let list;
@@ -667,21 +673,31 @@
       <span class="pmn"><b class="pnm">${esc(p.name)}</b><span class="pmt">${posChips(p)}${why}</span>${quick}</span>
       <span class="ovr ${vis ? ovrCls(dp(p)) : 'tq'}">${vis ? dp(p) : '??'}</span>${more}</button>`;
   }
+  // The court stays in the background. A spin raises a layer with the roll; Draft lowers it so you tap the spot on the court.
   function appDraft() {
     const D = S.D;
     D.rep = Report.analyze(D.picks, S.pool, poolKey());
-    const t = D.phase === 'choose' ? D.cur : D.reel;
+    const sp = D.phase === 'choose' && D.sel != null ? D.cur.players[D.sel] : null, vis = statsVisible();
+    const placing = !!(sp && D.placing), t = D.phase === 'choose' ? D.cur : D.reel;
     const reel = `<div class="reelbox ${D.phase === 'spinning' ? 'spin' : ''} ${D.landed ? 'land' : ''}" id="reelbox" style="${t ? clubStyle(t.tm) : ''}"><div id="reelC">${t ? crest(t.tm, 54) : ''}</div><div class="t"><small>Team</small><div class="v" id="reelT">${t ? esc(t.name) : 'Spin to start'}</div></div><div class="y led num" id="reelY">${t ? t.season : '----'}</div></div>`;
     const dots = '<div class="dots" aria-label="Pick ' + Math.min(D.round + 1, 10) + ' of 10">' + Array.from({ length: 10 }, (_, k) => `<i class="${k < D.round ? 'd' : k === D.round ? 'c' : ''}"></i>`).join('') + '</div>';
     const chips = D.phase === 'choose' ? `<div class="achips"><button class="chip" data-a="respin" ${D.skips <= 0 ? 'disabled' : ''}>Re-spin &middot; ${D.skips}</button>
       ${D.skips <= 0 && !D.bonus ? '<button class="chip hot" data-a="bonusspin">+1 re-spin &middot; ad</button>' : ''}
       ${S.hard ? `<button class="chip" data-a="scout" ${(D.scouts <= 0 || D.scoutedId === D.cur.id) ? 'disabled' : ''}>Scout &middot; ${D.scouts}</button>` : ''}</div>` : '';
-    let body = '', bar = '';
-    if (D.phase === 'choose') { body = `<div class="plist">${D.cur.players.map((p, i) => playerRow(p, i)).join('')}</div>`; bar = draftBar(); }
-    else if (D.phase === 'idle') bar = `<div class="dbar"><div class="dbi"><span class="dbh">Pick ${Math.min(D.round + 1, 10)} of 10: spin for a team and season</span></div><button class="btn pri" data-a="spin">Spin</button></div>`;
-    else bar = '<div class="dbar"><div class="dbi"><span class="dbh">Spinning...</span></div></div>';
-    return `<div class="adr"><div class="adr-top">${dots}<span class="pill">${S.hard ? 'Hard' : 'Normal'}</span></div>
-      ${D.err ? `<div class="banner" role="alert">${esc(D.err)}</div>` : ''}${reel}${chips}${miniRoster(true)}${body}</div>${bar}`;
+    let layer = '', bar = '';
+    if (placing) {
+      bar = `<div class="dbar sel"><div class="dbi"><div class="dbn">${esc(shortName(sp.name))}${vis ? ` <span class="ovr ${ovrCls(dp(sp))}">${dp(sp)}</span>` : ''}</div><span class="dbh">Tap a lit spot on the court</span></div><button class="btn" data-a="cancelplace">Back</button></div>`;
+    } else if (D.phase === 'choose' || D.phase === 'spinning') {
+      const min = D.phase === 'choose' && D.layerMin, ch = D.phase === 'choose';
+      const foot = D.phase !== 'choose' ? '' : sp
+        ? `<div class="lyr-f"><div class="dbi"><div class="dbn">${esc(shortName(sp.name))}${vis ? ` <span class="ovr ${ovrCls(dp(sp))}">${dp(sp)}</span>` : ''}</div><span class="dbh">Fits: ${fitPositions(sp).join(', ')}</span></div><button class="btn pri" data-a="startplace">Draft</button></div>`
+        : '<div class="lyr-f"><span class="dbh">Tap a player to select him</span></div>';
+      layer = `<div class="lyr ${min ? 'min' : ''} ${D.landed ? 'up' : ''}" id="lyr">
+        <button class="lyr-h" ${ch ? 'data-a="lyrtoggle"' : 'disabled'} aria-label="${min ? 'Show players' : 'Hide players'}"><i class="chev"></i>${min ? `<span class="lyr-t">${esc(D.cur.season + ' ' + D.cur.name)}</span>` : ''}</button>
+        <div class="lyr-b">${reel}${chips}${ch ? `<div class="lyr-list"><div class="plist">${D.cur.players.map((p, i) => playerRow(p, i)).join('')}</div></div>` : '<div class="lyr-list"></div>'}${foot}</div></div>`;
+    } else bar = `<div class="dbar"><div class="dbi"><span class="dbh">Pick ${Math.min(D.round + 1, 10)} of 10: spin for a team and season</span></div><button class="btn pri" data-a="spin">Spin</button></div>`;
+    return `<div class="adr ${placing ? 'placing' : ''} ${D.mv != null ? 'moving' : ''}"><div class="adr-top">${dots}<button class="chip" data-a="report">Team report</button></div>
+      ${D.err ? `<div class="banner" role="alert">${esc(D.err)}</div>` : ''}${rosterPanel()}</div>${layer}${bar}`;
   }
 
   // ---------- coach panel ----------
@@ -1659,7 +1675,7 @@
       S.comp = d.v; await ensureData();
       S.from = CF().from; S.to = CF().to; setPool(); await loadProfile(); render();
     },
-    hard(d) { S.hard = d.v === '1'; document.querySelectorAll('.mode').forEach((m, i) => m.classList.toggle('on', (i === 1) === S.hard)); },
+    hard(d) { S.hard = d.v === '1'; document.querySelectorAll('.mode').forEach((m, i) => m.classList.toggle('on', (i === 1) === S.hard)); if (APP) { S.modeShown = true; const el = document.getElementById('modeinfo'); if (el) el.textContent = MODE_TXT[S.hard ? 1 : 0]; } },
     async start() {
       setPool(); if (S.pool.length < MIN_POOL || S.starting) return;
       newDraft();
@@ -1701,6 +1717,11 @@
       D.mv = null; D.sel = +d.i; const fp = fitPositions(p), main = String(p.elig || p.pos || '').split(',')[0];
       D.selPos = fp.includes(main) ? main : fp[0]; render();
     },
+    startplace() { const D = S.D; if (D.sel == null || D.phase !== 'choose') return; D.placing = true; render(); },
+    cancelplace() { S.D.placing = false; render(); },
+    lyrtoggle() { const D = S.D; if (D.phase !== 'choose') return; D.layerMin = !D.layerMin; render(); },
+    pickat(d) { const D = S.D; if (D.sel == null || D.phase !== 'choose') return; if (fitPositions(D.cur.players[D.sel]).includes(d.v)) { D.selPos = d.v; ACTIONS.confirm(); } },
+    report() { S.sheet = 'report'; refreshSheet(); },
     mvsel(d) { const D = S.D, i = +d.i; if (!D.picks[i] || D.busy) return; D.mv = i; render(); },
     mvcancel() { S.D.mv = null; render(); },
     mvto(d) { const D = S.D; if (D.mv == null) return; const arr = Core.rearrange(D.picks, D.mv, d.v); if (!arr) return; Core.fixPicks(D.picks, arr); D.dirty = true; D.mv = null; render(); },
@@ -1718,7 +1739,7 @@
         catch (e) { return draftError(e); }
         D.busy = false;
       }
-      D.picks.push(np); D.selPos = null; D.dirty = false; D.mv = null;
+      D.picks.push(np); D.selPos = null; D.dirty = false; D.mv = null; D.placing = false; D.layerMin = false;
       D.round++; D.sel = null; D.cur = null; D.phase = 'idle'; D.reel = null;
       if (D.round >= 10) {
         S.revealed = true; S.seed = D.id ? seed : newSeed();
