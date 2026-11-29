@@ -262,7 +262,7 @@
     try {
       const r = await api('/api/runs', { method: 'POST', body: JSON.stringify({ id: S.D.id, log: S.SE.log }) });
       if (r.reward && S.prog) setProg({ ...S.prog, ...r.reward.state, coins: r.reward.coinsTotal });
-      await loadProfile();
+      loadProfile();
       return { state: 'saved', summary: r.summary, reward: r.reward };
     } catch (e) {
       return { state: e && e.status === 409 && e.code === 'version' ? 'version' : e && e.status === 409 ? 'dup' : e && e.status === 400 ? 'invalid' : 'error' };
@@ -881,7 +881,7 @@
     return `<div class="awg big">${card('Most Valuable Player', A.mvp, f(A.mvp.ppg) + ' pts &middot; ' + f(A.mvp.rpg) + ' reb &middot; ' + f(A.mvp.apg) + ' ast', 'cup')}
       ${card('Defensive Player of the Year', A.dpoy, f(A.dpoy.spg) + ' stl &middot; ' + f(A.dpoy.bpg) + ' blk', 'shield')}
       ${A.sixth ? card('Sixth Man of the Year', A.sixth, f(A.sixth.ppg) + ' pts off the bench', 'star') : ''}
-      <div class="awc ${A.coach.isUser ? 'me' : ''}">${trophy('clip', '', 54)}<div class="awx">${A.coach.isUser ? '<div class="yours">Yours</div>' : ''}<div class="al">Coach of the Year</div><div class="an">${A.coach.isUser ? 'You' : esc(A.coach.team)}</div><div class="at">${A.coach.w}&ndash;${A.coach.l}</div></div></div></div>
+      <div class="awc ${A.coach.isUser ? 'me' : ''}">${trophy('clip', '', 54)}<div class="awx">${A.coach.isUser ? '<div class="yours">Yours</div>' : ''}<div class="al">Coach of the Year</div><div class="an">${A.coach.isUser ? esc(pubName(S.acct && S.acct.name) || 'You') : esc(A.coach.team)}</div><div class="at">${A.coach.w}&ndash;${A.coach.l}</div></div></div></div>
       <div class="awg" style="margin-top:10px">${lead('Scoring leader', A.leaders.pts, 'ppg', 'PTS')}${lead('Rebounding leader', A.leaders.reb, 'rpg', 'REB')}${lead('Assists leader', A.leaders.ast, 'apg', 'AST')}${lead('Steals leader', A.leaders.stl, 'spg', 'STL')}${lead('Blocks leader', A.leaders.blk, 'bpg', 'BLK')}</div>
       <div class="eyebrow" style="margin-top:16px">All-League</div><div class="awts">${teams(A.allLeague, ['First Team', 'Second Team', 'Third Team'])}</div>
       <div class="eyebrow" style="margin-top:16px">All-Defensive</div><div class="awts">${teams(A.allDef, ['First Team', 'Second Team'])}</div>`;
@@ -893,12 +893,24 @@
     return `<div class="awg big"><div class="awc champ ${P.champ === 0 ? 'me' : ''}">${trophy('ball', '', 64)}<div class="awx">${P.champ === 0 ? '<div class="yours">Yours</div>' : ''}<div class="al">Champions</div><div class="an">${esc(c)}</div><div class="at">${P.champ === 0 ? 'That is you' : ''}</div></div></div>${card('Finals MVP', P.finals.mvp, 'cup')}${P.confs.map(x => card('Conference Finals MVP', x.mvp, 'star')).join('')}</div>`;
   }
   // Big showcase of the honours the user earned this season
+  const pubName = n => { const p = String(n || '').trim().split(/\s+/).filter(Boolean); return p.length > 1 ? p[0] + ' ' + p[p.length - 1][0].toUpperCase() + '.' : p[0] || ''; };
   function trophyCase(L) {
     const mine = ((L.awards && L.awards.mine) || []).concat((L.poAwards && L.poAwards.mine) || []);
     if (L.phase === 'champion') mine.unshift(L.R.id === 'el' ? 'EuroLeague Champions' : 'NBA Champions');
     if (!mine.length) return '';
     const icon = s => /Champions/.test(s) ? ['ball', ''] : /Finals MVP|^MVP/.test(s) ? ['cup', ''] : /Defensive Player/.test(s) ? ['shield', ''] : /Coach/.test(s) ? ['clip', ''] : /Scoring/.test(s) ? ['medal', 'PTS'] : /Rebound/.test(s) ? ['medal', 'REB'] : /Assist/.test(s) ? ['medal', 'AST'] : /Steal/.test(s) ? ['medal', 'STL'] : /Block/.test(s) ? ['medal', 'BLK'] : ['star', ''];
-    return `<div class="tcase"><div class="eyebrow">Trophy case</div><div class="tc-row">${mine.map(s => { const i = s.indexOf(': '), ic = icon(s); return `<div class="tc">${trophy(ic[0], ic[1], 76)}<div class="tcn">${esc(i > 0 ? s.slice(0, i) : s)}</div>${i > 0 ? `<div class="tcp">${esc(s.slice(i + 2))}</div>` : ''}</div>`; }).join('')}</div></div>`;
+    const A = L.awards || {}, P = L.poAwards || {}, me = pubName(S.acct && S.acct.name) || S.teamName;
+    const who = s => {
+      const nm = x => x ? x.name : '';
+      if (/Champions/.test(s)) return S.teamName;
+      if (s === 'MVP') return nm(A.mvp); if (/^Defensive Player/.test(s)) return nm(A.dpoy); if (/^Sixth/.test(s)) return nm(A.sixth);
+      if (/^Coach/.test(s)) return me;
+      if (A.leaders) { const k = /Scoring/.test(s) ? 'pts' : /Rebound/.test(s) ? 'reb' : /Assist/.test(s) ? 'ast' : /Steal/.test(s) ? 'stl' : /Block/.test(s) ? 'blk' : null; if (k) return nm(A.leaders[k]); }
+      if (s === 'Finals MVP') return nm(P.finals && P.finals.mvp);
+      if (s === 'Conference Finals MVP') { const c = (P.confs || []).find(x => x.mvp && x.mvp.isUser); return nm(c && c.mvp); }
+      return '';
+    };
+    return `<div class="tcase"><div class="eyebrow">Trophy case</div><div class="tc-row">${mine.map(s => { const i = s.indexOf(': '), ic = icon(s), w = i > 0 ? s.slice(i + 2) : who(s); return `<div class="tc">${trophy(ic[0], ic[1], 76)}<div class="tcn">${esc(i > 0 ? s.slice(0, i) : s)}</div>${w ? `<div class="tcp">${esc(w)}</div>` : ''}</div>`; }).join('')}</div></div>`;
   }
   const injOf = i => (S.L && S.L.inj && S.L.inj.i === i ? S.L.inj.g : 0);
   const IC_INJ = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></svg>';
@@ -1057,12 +1069,12 @@
   SCREENS.end = () => {
     const L = S.L; if (!L.awards) LG.computeAwards(L); if (L.po && L.po.champ != null && !L.poAwards) LG.poAwards(L);
     const r = L.rec[0], ach = Core.achievements(L, S.hard), score = Core.calcScore(L, S.hard), res = resultLabel(L);
-    const G = Math.max(1, r.w + r.l), champ = L.phase === 'champion';
+    const G = Math.max(1, r.w + r.l), champ = L.phase === 'champion', pw0 = (L.poGames || []).filter(g => g.win).length, pl0 = (L.poGames || []).filter(g => !g.win).length;
     if (!S.saved) {
       S.saved = true;
       const msg = { saved: 'Result verified and saved to your account.', guest: 'Sign in with Google to save results.', version: 'The game was updated while you played, so this result cannot be saved. Reload to play the new version.',
         dup: 'This season was already submitted.', invalid: 'The server could not verify this season, so it was not saved.', error: 'Saving failed. Try again later.' };
-      if (APP && S.acct) xpOv(null);
+      if (APP && S.acct) xpOv(null, `<div class="xpc"><div class="xpk">${esc(S.teamName)}</div><div class="xprec led num">${r.w}&ndash;${r.l}</div><h2 class="xpres ${champ ? 'champ' : ''}">${esc(champ ? 'Champions' : res.replace('Eliminated: ', 'Eliminated in the '))}</h2><div class="xpk">${champ ? 'Playoff record ' + pw0 + '-' + pl0 : L.userInPlayoffs ? 'Playoff record ' + pw0 + '-' + pl0 : 'Finished ' + seedOf(L) + ' in the conference'}</div><button class="btn pri xpgo" data-a="xpnext">Continue</button></div>`);
       submitRun().then(v => {
         S.verdict = v;
         if (APP && S.acct) xpOv(v.reward || false);
@@ -1095,14 +1107,20 @@
       ${L.po && L.po.champ != null ? `<div class="panel" style="margin-top:16px"><div class="eyebrow">Playoff awards</div>${poAwardsHtml(L)}</div>` : ''}
       <div class="panel" style="margin-top:16px"><div class="eyebrow">Regular season awards</div>${awardsHtml(L)}</div>
 `}
-      <div class="panel" style="margin-top:16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap"><button class="btn pri" data-a="newgame">New game</button><button class="btn" data-a="share">Share card</button><button class="btn" data-a="copy">Copy result</button><span class="note" id="saveInfo">${S.acct && S.D && S.D.id ? 'Verifying and saving result...' : 'Playing as guest: this result is not saved. Sign in with Google to keep results and achievements.'}</span></div>`;
+      <div class="panel endacts" ${APP ? '' : 'style="margin-top:16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap"'}><button class="btn pri" data-a="newgame">New game</button><button class="btn" data-a="share">Share card</button><button class="btn" data-a="copy">Copy result</button><span class="note" id="saveInfo">${S.acct && S.D && S.D.id ? 'Verifying and saving result...' : 'Playing as guest: this result is not saved. Sign in with Google to keep results and achievements.'}</span></div>`;
   };
 
   // Android app: full-screen XP and coin reveal right after the season is saved; the result screen is behind it.
-  function xpOv(rw) {
+  function xpDone() { window.scrollTo(0, 0); if (S.pendingAd) { S.pendingAd = false; setTimeout(() => window.Ads && Ads.interstitial(), 600); } }
+  function xpOv(rw, splash) {
+    const X = S.xp || (S.xp = { stage: 1, rw: null });
     let el = document.getElementById('xpov');
-    if (rw === false) { if (el) el.remove(); return; }
-    if (!el) { el = document.createElement('div'); el.id = 'xpov'; document.body.appendChild(el); }
+    if (splash) { X.stage = 1; X.rw = null; if (el) el.remove(); el = null; }
+    if (rw !== undefined && !splash) X.rw = rw;
+    if (!el) { if (!splash && X.stage === 1) return; el = document.createElement('div'); el.id = 'xpov'; document.body.appendChild(el); }
+    if (X.stage === 1) { if (splash) el.innerHTML = splash; return; }
+    rw = X.rw;
+    if (rw === false) { el.remove(); xpDone(); return; }
     if (!rw) { el.innerHTML = '<div class="xpc"><div class="xps">Saving your result...</div></div>'; return; }
     const a = PG.stateOf(Math.max(0, rw.state.xp - rw.xp));
     el.innerHTML = `<div class="xpc"><div class="xpk">Season rewards</div><div class="xpbig"><b class="led num" id="xpn">+0</b><span>XP</span></div>
@@ -1578,7 +1596,9 @@
     if (G.mo && G.mo.pending) { live.playing = false; updateGame(); showMoment(); return; }
     if (checkAlerts()) { live.playing = false; updateGame(); return; }
     startClock(c0, G.clock, dt); const info = courtFeed(G.log.slice(b0), b0, false, dt * 1000); live.cd = G.log.length;
-    if (info.lead > 0) { clearTimeout(live.defer); live.defer = setTimeout(() => { live.defer = null; if (S.live === live && S.screen === 'game') updateGame(); }, info.lead); } else updateGame();
+    // the play is written up when the game clock reaches the moment it happened, never before
+    const lead = Math.max(info.lead, Math.round(dt * 1000 / (live.speed || 1)));
+    if (lead > 60) { clearTimeout(live.defer); live.defer = setTimeout(() => { live.defer = null; if (S.live === live && S.screen === 'game') updateGame(); }, lead); } else updateGame();
     live.timer = setTimeout(loop, Math.max(Math.round(dt * 1000 / (live.speed || 1)), info.total + 80));
   }
   function simUntil(cond) {
@@ -1985,7 +2005,8 @@
     skipq() { const q = S.G.q; S.live.playing = false; stopLive(); simUntil(() => S.G.q !== q); },
     skipg() { S.live.playing = false; stopLive(); simUntil(() => false); },
     tab(d) { S.live.tab = d.v; renderSide(); },
-    xpclose() { const el = document.getElementById('xpov'); if (el) el.remove(); window.scrollTo(0, 0); if (S.pendingAd) { S.pendingAd = false; setTimeout(() => window.Ads && Ads.interstitial(), 600); } },
+    xpnext() { const X = S.xp; if (!X) return; X.stage = 2; xpOv(undefined); },
+    xpclose() { const el = document.getElementById('xpov'); if (el) el.remove(); xpDone(); },
     gsheet(d) { S.sheet = 'g_' + d.v; if (d.v !== 'skip') S.live.tab = d.v; refreshSheet(); renderSide(); },
     gskip(d) { S.sheet = null; refreshSheet(); renderSide(); if (d.v === 'q') ACTIONS.skipq(); else ACTIONS.skipg(); },
     pl(d) {
