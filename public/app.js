@@ -1504,7 +1504,11 @@
         if (!idToken) throw new Error('no token');
         await api('/api/auth/native', { method: 'POST', body: JSON.stringify({ idToken }) });
         await initAccount();
-      } catch (e) { const el = document.getElementById('acct'); if (el) el.insertAdjacentHTML('afterbegin', '<span class="lf">Sign-in failed. </span>'); }
+      } catch (e) {
+        // The header hint is hidden on phones, so say it in a dialog, with the reason when the plugin gives one.
+        const why = String((e && (e.message || e.errorMessage || e.code)) || e || '').slice(0, 300);
+        document.body.insertAdjacentHTML('beforeend', `<div class="modal"><div class="box"><h2>Sign-in failed</h2><p class="note">Google sign-in did not complete. Try again in a moment.</p>${why ? '<p class="note">' + esc(why) + '</p>' : ''}<div class="ctrl"><button class="btn pri" data-a="closemodal">Close</button></div></div></div>`);
+      }
     },
     rules() {
       document.body.insertAdjacentHTML('beforeend', `<div class="modal"><div class="box"><h2>Rules</h2>
