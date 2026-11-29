@@ -1499,7 +1499,7 @@
         const SL = window.Capacitor.registerPlugin('SocialLogin');
         const cfg = await (await fetch('/api/auth/native')).json();
         await SL.initialize({ google: { webClientId: cfg.clientId } });
-        const r = await SL.login({ provider: 'google', options: { scopes: ['profile'] } });
+        const r = await SL.login({ provider: 'google', options: {} });
         const idToken = r && r.result && r.result.idToken;
         if (!idToken) throw new Error('no token');
         await api('/api/auth/native', { method: 'POST', body: JSON.stringify({ idToken }) });
