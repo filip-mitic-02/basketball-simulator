@@ -32,6 +32,13 @@
     });
   }
 
+  // Ads are loaded in the background, so tapping "watch an ad" shows it at once instead of after a few seconds of loading.
+  let rReady = false, rLoad = null, iReady = false, iLoad = null;
+  const preloadR = () => rLoad || (rReady ? null : (rLoad = (async () => { try { await init(); await AM.prepareRewardVideoAd({ adId: IDS.rewarded }); rReady = true; } catch (e) { } rLoad = null; })()));
+  const preloadI = () => iLoad || (iReady ? null : (iLoad = (async () => { try { await init(); await AM.prepareInterstitial({ adId: IDS.interstitial }); iReady = true; } catch (e) { } iLoad = null; })()));
+  if (native) setTimeout(() => { preloadR(); preloadI(); }, 2500);
+  function loadingBox(text) { const m = document.createElement('div'); m.className = 'modal'; m.innerHTML = '<div class="box" role="dialog" aria-modal="true"><h2>' + text + '</h2><div class="lvbar big adload"><i></i></div></div>'; document.body.appendChild(m); return m; }
+
   window.Ads = {
     native,
     // Resolves true only when the player earned the reward (watched the ad to the end).
@@ -39,18 +46,23 @@
       if (!native) return sponsorBreak(label || 'Your bonus unlocks when this ends.', 5);
       try {
         await init();
+        if (!rReady) {
+          const box = loadingBox('Loading ad...');
+          const p = preloadR(); if (p) await Promise.race([p, new Promise(r => setTimeout(r, 20000))]);
+          box.remove();
+          if (!rReady) { const b2 = loadingBox('No ad available right now. Try again in a moment.'); setTimeout(() => b2.remove(), 2200); return false; }
+        }
         let earned = false;
         const h = await AM.addListener('onRewardedVideoAdReward', () => { earned = true; });
-        await AM.prepareRewardVideoAd({ adId: IDS.rewarded });
-        await AM.showRewardVideoAd();
-        if (h && h.remove) h.remove();
+        rReady = false;
+        try { await AM.showRewardVideoAd(); } finally { if (h && h.remove) h.remove(); preloadR(); }
         return earned;
-      } catch (e) { return false; }
+      } catch (e) { preloadR(); return false; }
     },
     // Shown at most once per finished season, never during play. Failure to show is silent.
     async interstitial() {
       if (!native) return;
-      try { await init(); await AM.prepareInterstitial({ adId: IDS.interstitial }); await AM.showInterstitial(); } catch (e) { }
+      try { await init(); if (!iReady) { const p = preloadI(); if (p) await Promise.race([p, new Promise(r => setTimeout(r, 8000))]); } if (!iReady) return; iReady = false; await AM.showInterstitial(); } catch (e) { } finally { preloadI(); }
     }
   };
 })();

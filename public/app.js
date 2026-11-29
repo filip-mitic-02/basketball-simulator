@@ -597,6 +597,7 @@
     if (!nav) { nav = document.createElement('nav'); nav.id = 'tabs'; nav.setAttribute('aria-label', 'Main'); document.body.appendChild(nav); }
     const show = TAB_SCREENS.includes(S.screen) || (['hub', 'po', 'end'].includes(S.screen) && !!S.L);
     document.body.classList.toggle('hastabs', show);
+    document.body.classList.toggle('ingame', S.screen === 'game');
     if (!show) { nav.innerHTML = ''; return; }
     if (['hub', 'po', 'end'].includes(S.screen)) {
       const done = S.L.phase === 'seasonDone', cur = S.sheet && S.sheet.startsWith('h_') ? S.sheet.slice(2) : null;
@@ -625,6 +626,11 @@
       const c = k === 'games' ? lastGames() : k === 'table' ? standingsHtml() : k === 'stats' ? statsHtml() : k === 'bracket' ? '<div class="bracket">' + bracketHtml(L) + '</div>' : k === 'pogames' ? poGamesHtml(L) : k === 'run' ? `${pathHtml(L)}<div class="eyebrow" style="margin-top:16px">Playoff games</div>${poGamesHtml(L)}` : k === 'awards' ? `${S.screen === 'end' ? '' : trophyCase(L)}${po}<div class="eyebrow" style="margin-top:14px">Regular season awards</div>${awardsHtml(L)}` : teamReport(S.user.players, 'Team report');
       return `${SHG}<div class="shh"><h2>${T[k] || ''}</h2></div>${c}`;
     }
+    if (S.sheet && S.sheet.startsWith('g_') && S.G) {
+      const k = S.sheet.slice(2), T = { rot: 'Substitutions', tac: 'Tactics', team: 'Team stats', box: 'Box score', skip: 'Simulate' };
+      if (k === 'skip') return `${SHG}<div class="shh"><h2>Simulate</h2></div><div class="shl"><button class="btn pri" data-a="gskip" data-v="q">Sim to end of quarter</button><button class="btn" data-a="gskip" data-v="g">Sim to final</button></div><p class="note" style="margin-top:12px">You can still coach at quarter breaks. Sim to final plays the rest of the game at once.</p>`;
+      return `${SHG}<div class="shh"><h2>${T[k]}</h2></div>${S.gbody || ''}`;
+    }
     if (S.sheet === 'account') {
       const p = S.prog;
       const head = S.acct ? `<div class="shn"><span style="${fxStyle(eqItem(p && p.equipped, 'namefx').id)}">${esc(S.acct.name)}</span>${p ? `<small>Level ${p.level} &middot; ${p.coins} coins</small>` : ''}</div>`
@@ -642,10 +648,11 @@
     if ((S.sheet === 'squad' || S.sheet === 'report') && S.screen !== 'draft') S.sheet = null;
     if (S.sheet === 'starter' && S.screen !== 'prep' && S.screen !== 'coach') S.sheet = null;
     if (S.sheet && S.sheet.startsWith('h_') && !['hub', 'po', 'end'].includes(S.screen)) S.sheet = null;
+    if (S.sheet && S.sheet.startsWith('g_') && S.screen !== 'game') S.sheet = null;
     const h = S.sheet ? sheetHtml() : '';
     el.classList.toggle('on', !!h);
-    if (el.firstChild) { el.firstChild.style.transform = ''; el.firstChild.style.transition = ''; }
-    if (h) { const sh = el.firstChild, y = sh.scrollTop; sh.innerHTML = h; sh.scrollTop = y; }
+    if (el.firstChild && !(S.sheet && S.sheet.startsWith('g_'))) { el.firstChild.style.transform = ''; el.firstChild.style.transition = ''; }
+    if (h) { const sh = el.firstChild, y = sh.scrollTop; if (sh._h !== h) { sh.innerHTML = h; sh._h = h; } sh.scrollTop = y; }
   }
   const MODE_TXT = ['See every player\'s stats and overall before you pick. The season plays exactly the same in both modes.', 'Stats and overalls are hidden. One Scout per draft reveals a full roll. The season plays the same; your score is multiplied by 1.5.'];
   function appMenu() {
@@ -1055,11 +1062,13 @@
       S.saved = true;
       const msg = { saved: 'Result verified and saved to your account.', guest: 'Sign in with Google to save results.', version: 'The game was updated while you played, so this result cannot be saved. Reload to play the new version.',
         dup: 'This season was already submitted.', invalid: 'The server could not verify this season, so it was not saved.', error: 'Saving failed. Try again later.' };
+      if (APP && S.acct) xpOv(null);
       submitRun().then(v => {
         S.verdict = v;
+        if (APP && S.acct) xpOv(v.reward || false);
         const el = document.getElementById('saveInfo'); if (el) el.textContent = msg[v.state];
         const rb = document.getElementById('rewardBox'); if (rb) rb.innerHTML = v.reward ? rewardHtml(v.reward, null) : S.acct ? '' : rb.innerHTML;
-        if (v.state === 'saved' || v.state === 'guest') setTimeout(() => window.Ads && Ads.interstitial(), 1200);
+        if (v.state === 'saved' || v.state === 'guest') { if (APP && v.reward) S.pendingAd = true; else setTimeout(() => window.Ads && Ads.interstitial(), 1200); }
       });
     }
     const margin = (r.pf - r.pa) / G, pw = (L.poGames || []).filter(g => g.win).length, pl = (L.poGames || []).filter(g => !g.win).length;
@@ -1089,6 +1098,34 @@
       <div class="panel" style="margin-top:16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap"><button class="btn pri" data-a="newgame">New game</button><button class="btn" data-a="share">Share card</button><button class="btn" data-a="copy">Copy result</button><span class="note" id="saveInfo">${S.acct && S.D && S.D.id ? 'Verifying and saving result...' : 'Playing as guest: this result is not saved. Sign in with Google to keep results and achievements.'}</span></div>`;
   };
 
+  // Android app: full-screen XP and coin reveal right after the season is saved; the result screen is behind it.
+  function xpOv(rw) {
+    let el = document.getElementById('xpov');
+    if (rw === false) { if (el) el.remove(); return; }
+    if (!el) { el = document.createElement('div'); el.id = 'xpov'; document.body.appendChild(el); }
+    if (!rw) { el.innerHTML = '<div class="xpc"><div class="xps">Saving your result...</div></div>'; return; }
+    const a = PG.stateOf(Math.max(0, rw.state.xp - rw.xp));
+    el.innerHTML = `<div class="xpc"><div class="xpk">Season rewards</div><div class="xpbig"><b class="led num" id="xpn">+0</b><span>XP</span></div>
+      <div class="xpcoin">${COIN}<b class="num" id="xpcn">+0</b><span>coins</span></div>
+      <div class="xplv"><div class="xpl"><span>Level</span><b class="led num" id="xplv">${a.level}</b></div><div class="xpbar"><i id="xpb" style="width:${a.max ? 100 : Math.round(100 * a.into / a.span)}%"></i></div><div class="xpt" id="xpt"></div></div>
+      <div class="xpparts">${rw.parts.map(p => `<span><em>${esc(p[0])}</em> +${p[1]}</span>`).join('')}</div>
+      <button class="btn pri xpgo" data-a="xpclose">Continue</button></div>`;
+    const t0 = performance.now() + 500, D = 2400, up = rw.to > rw.from;
+    let lastLv = a.level;
+    const ease = t => 1 - Math.pow(1 - t, 3);
+    const frame = now => {
+      if (!document.getElementById('xpov')) return;
+      const t = Math.min(1, Math.max(0, (now - t0) / D)), e = ease(t), x = Math.round(rw.xp * e);
+      const st = PG.stateOf(a.xp + x);
+      const q = id => document.getElementById(id);
+      q('xpn').textContent = '+' + x; q('xpcn').textContent = '+' + Math.round(rw.coins * e);
+      q('xplv').textContent = st.level; q('xpb').style.width = (st.max ? 100 : Math.round(100 * st.into / st.span)) + '%';
+      q('xpt').textContent = st.max ? 'Max level' : st.into + ' / ' + st.span + ' XP to next level';
+      if (st.level !== lastLv) { lastLv = st.level; q('xplv').classList.add('pop'); setTimeout(() => { const n = q('xplv'); n && n.classList.remove('pop'); }, 700); }
+      if (t < 1) requestAnimationFrame(frame); else if (up) el.classList.add('lvup');
+    };
+    requestAnimationFrame(frame);
+  }
   // XP and coins from the season the server verified; guests only see what they would have earned.
   function rewardHtml(rw, preview) {
     if (rw) {
@@ -1135,7 +1172,9 @@
   }
   const mySide = () => S.G.userSide;
   const canCoach = () => S.live.window && S.G.coachOpen && !S.G.over;
-  SCREENS.game = () => `<div id="alerts"></div><div id="sb" class="sb"></div>
+  SCREENS.game = () => APP ? `<div id="alerts"></div><div id="sb" class="sb"></div>
+    <div class="gpan"><div class="gph"><span class="eyebrow">Play by play</span><button class="chip" data-a="ctoggle">Court</button></div><div class="ctcourt" id="court">${courtSvg()}<div class="ctft" id="ctft"></div></div><div class="feed" id="feed"></div></div>
+    <div id="gbar"><div class="ctrl" id="ctrl"></div><nav id="gnav"></nav></div>` : `<div id="alerts"></div><div id="sb" class="sb"></div>
     <div class="gm"><div class="panel"><div class="eyebrow">Court <button class="chip" data-a="ctoggle" style="margin-left:auto">Show / hide</button></div><div class="ctcourt" id="court">${courtSvg()}<div class="ctft" id="ctft"></div></div><div class="eyebrow" style="margin-top:14px">Play by play</div><div class="feed" id="feed"></div><div class="ctrl" id="ctrl"></div></div>
     <div class="panel"><div id="sidetabs"></div><div id="sidebody"></div><div class="ctrl" id="sidectl"></div></div></div>`;
   AFTER.game = () => { S.live.fed = 0; ctInit(); updateGame(true); };
@@ -1167,16 +1206,19 @@
     live.fed = log.length;
     { const cf = Math.max(base0, live.cd || 0); courtFeed(log.slice(cf), cf, full); live.cd = log.length; }
     const spd = [1, 2, 4, 8].map(s => `<button class="chip ${live.speed === s ? 'on' : ''}" data-a="speed" data-v="${s}" title="${s === 1 ? 'Real time' : s + 'x real time'}">${s}x</button>`).join('');
-    setHTML('ctrl', G.over ? '<button class="btn pri" data-a="finish">Continue</button>' :
+    if (APP) setHTML('ctrl', G.over ? '<button class="btn pri" data-a="finish">Continue</button>' :
+      `${live.playing ? '<button class="btn pri" data-a="pause">Pause</button>' : '<button class="btn pri" data-a="resume">Resume</button>'}<div class="spd">${spd}</div><button class="btn amb" data-a="timeout" ${G.to[side] <= 0 ? 'disabled' : ''}>Timeout <b>${G.to[side]}</b></button>`);
+    else setHTML('ctrl', G.over ? '<button class="btn pri" data-a="finish">Continue</button>' :
       `${live.playing ? '<button class="btn pri" data-a="pause">Pause</button>' : '<button class="btn pri" data-a="resume">' + (live.window ? 'Resume game' : 'Resume') + '</button>'}${spd}
        <button class="btn" data-a="skipq">Sim to end of quarter</button><button class="btn" data-a="skipg">Sim to final</button>`);
     let banner = '';
     if (live.window && !G.over) banner += `<div class="banner win">Coaching window open (${esc(live.winLabel)}). Make your changes, then resume the game.</div>`;
-    else if (!G.over) banner += '<div class="banner" style="background:#141b27;border-color:var(--line2);color:var(--mute)">Changes are locked while the clock runs. You can coach at quarter breaks or by calling a timeout.</div>';
+    else if (!G.over) banner += '<div class="banner lockb" style="background:#141b27;border-color:var(--line2);color:var(--mute)">Changes are locked while the clock runs. You can coach at quarter breaks or by calling a timeout.</div>';
     if (live.alert) banner += `<div class="banner">${esc(live.alert)}</div>`;
     setHTML('alerts', banner);
     renderSide();
   }
+  const GIC = { rot: sv('<path d="M7 4v14M4 15l3 3 3-3"/><path d="M17 20V6M14 9l3-3 3 3"/>'), tac: sv('<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'), team: HUB_IC.stats, box: HUB_IC.games, skip: sv('<path d="m5 5 7 7-7 7M13 5l7 7-7 7"/>') };
   function renderSide() {
     const G = S.G, live = S.live, side = mySide(), opp = 1 - side, plan = S.plan;
     const P = G.teams[side].players, st = G.st[side], on = G.on[side], en = G.en[side];
@@ -1219,6 +1261,13 @@
       const box = t => { const Pt = G.teams[t].players, s = G.st[t]; return `<div class="tw"><table><tr><th>${t === side ? esc(S.teamName) : esc(G.teams[t].label)}</th><th class="r">MIN</th><th class="r">PTS</th><th class="r">REB</th><th class="r">AST</th><th class="r">FG</th><th class="r">3P</th><th class="r">FT</th><th class="r">PF</th></tr>` +
         Pt.map((p, i) => s[i].sec > 0 ? `<tr><td>${esc(p.name)}</td><td class="r num">${Math.round(s[i].sec / 60)}</td><td class="r num">${s[i].pts}</td><td class="r num">${s[i].reb}</td><td class="r num">${s[i].ast}</td><td class="r num">${s[i].fgm}/${s[i].fga}</td><td class="r num">${s[i].tpm}/${s[i].tpa}</td><td class="r num">${s[i].ftm}/${s[i].fta}</td><td class="r num">${s[i].pf}</td></tr>` : '').join('') + '</table></div>'; };
       body = box(side) + '<div style="height:12px"></div>' + box(opp);
+    }
+    if (APP) {
+      S.gbody = body;
+      const items = [['rot', 'Subs', GIC.rot], ['tac', 'Tactics', GIC.tac], ['team', 'Stats', GIC.team], ['box', 'Box', GIC.box], ['skip', 'Sim', GIC.skip]], cur = S.sheet && S.sheet.startsWith('g_') ? S.sheet.slice(2) : null;
+      setHTML('gnav', G.over ? '' : items.map(([k, n, ic]) => `<button class="${cur === k ? 'on' : ''}" data-a="gsheet" data-v="${k}">${ic}<span>${n}</span></button>`).join(''));
+      if (cur) refreshSheet();
+      return;
     }
     setHTML('sidetabs', tabs); setHTML('sidebody', body);
     setHTML('sidectl', G.over ? '' : `<button class="btn amb" data-a="timeout" ${G.to[side] <= 0 ? 'disabled' : ''}>Call timeout (${G.to[side]} left)</button> <span class="note">Space pauses / resumes</span>`);
@@ -1930,12 +1979,15 @@
     mochoice(d) { const i = +d.i, ok = Core.answerMoment(S.SE, S.G, i); if (!ok) return; showMoment(Object.assign({ idx: i }, S.G.mo.res)); },
     mocont() { momentDone(); },
     moauto() { Core.skipMoment(S.G); momentDone(); },
-    resume() { const live = S.live; if (S.G.over || live.playing) return; if (S.G.mo && S.G.mo.pending) { showMoment(); return; } live.playing = true; live.window = false; live.alert = ''; live.sel = null; live.timer = setTimeout(loop, 50); updateGame(); },
+    resume() { if (S.sheet && S.sheet.startsWith('g_')) { S.sheet = null; refreshSheet(); } const live = S.live; if (S.G.over || live.playing) return; if (S.G.mo && S.G.mo.pending) { showMoment(); return; } live.playing = true; live.window = false; live.alert = ''; live.sel = null; live.timer = setTimeout(loop, 50); updateGame(); },
     pause() { S.live.playing = false; stopLive(); updateGame(); },
     speed(d) { S.live.speed = +d.v; updateGame(); },
     skipq() { const q = S.G.q; S.live.playing = false; stopLive(); simUntil(() => S.G.q !== q); },
     skipg() { S.live.playing = false; stopLive(); simUntil(() => false); },
     tab(d) { S.live.tab = d.v; renderSide(); },
+    xpclose() { const el = document.getElementById('xpov'); if (el) el.remove(); window.scrollTo(0, 0); if (S.pendingAd) { S.pendingAd = false; setTimeout(() => window.Ads && Ads.interstitial(), 600); } },
+    gsheet(d) { S.sheet = 'g_' + d.v; if (d.v !== 'skip') S.live.tab = d.v; refreshSheet(); renderSide(); },
+    gskip(d) { S.sheet = null; refreshSheet(); renderSide(); if (d.v === 'q') ACTIONS.skipq(); else ACTIONS.skipg(); },
     pl(d) {
       if (!canCoach()) return locked();
       const G = S.G, live = S.live, side = mySide(), i = +d.i, on = G.on[side];
@@ -2057,5 +2109,5 @@
     Report.setCore(Core, E);
     setPool(); S.screen = 'menu'; render(); initAccount();
   }).catch(err => { app.innerHTML = '<div class="loading">Could not load data: ' + esc(err.message) + '</div>'; });
-  window.__S = S; window.__dp = dp;
+  window.__S = S; window.__dp = dp; window.__xpov = xpOv;
 })();
