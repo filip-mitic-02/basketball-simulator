@@ -1,0 +1,112 @@
+/* Android app layout. Everything here is scoped to body.app, so the website is untouched. */
+#tabs,#sheet{display:none}
+body.app{-webkit-tap-highlight-color:transparent;overscroll-behavior-y:contain;-webkit-user-select:none;user-select:none}
+body.app input,body.app textarea{-webkit-user-select:text;user-select:text}
+body.app button,body.app .btn{touch-action:manipulation}
+
+/* header: icon on the left, level, coins and name on the right */
+body.app #top{padding:8px 12px;gap:8px;backdrop-filter:none;background:#0f141d}
+body.app #top .logo{font-size:0;gap:0}
+body.app #top .logo svg{width:28px;height:28px}
+body.app #top [data-a="rules"]{display:none}
+body.app .acct{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text);min-width:0}
+body.app .acct .lvbtn{height:34px;padding:0 9px;gap:6px}
+body.app .acct .lvbtn .lvbar{width:34px}
+body.app .cnchip,body.app .nmbtn{display:inline-flex;align-items:center;gap:5px;height:34px;padding:0 9px;border-radius:8px;border:1px solid var(--line2);background:var(--panel2);color:var(--text);cursor:pointer;font:inherit;font-weight:600}
+body.app .cnchip .coin{width:16px;height:16px}
+body.app .nmbtn{min-width:0}
+body.app .nmbtn .nmt{display:block;max-width:86px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* bottom navigation */
+body.app.hastabs #tabs{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;left:0;right:0;bottom:0;z-index:45;background:#0b1220;border-top:1px solid var(--line2);padding-bottom:env(safe-area-inset-bottom)}
+body.app.hastabs{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+#tabs button{background:none;border:0;color:var(--mute);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:60px;padding:6px 0;font-family:var(--display);font-weight:700;font-size:13px;letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
+#tabs button svg{width:25px;height:25px}
+#tabs button.on{color:var(--amber)}
+
+/* bottom sheets (squad, account) */
+body.app #sheet.on{display:block;position:fixed;inset:0;z-index:60;background:rgba(5,7,10,.72)}
+#sheet .sh{position:absolute;left:0;right:0;bottom:0;max-height:90%;overflow:auto;background:var(--panel);border-radius:16px 16px 0 0;border-top:2px solid var(--amber);padding:14px 14px calc(20px + env(safe-area-inset-bottom))}
+#sheet .shh{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+#sheet .shh h2{font-size:24px!important}
+#sheet .shn{display:grid;gap:2px;margin-bottom:14px}
+#sheet .shn span{font-family:var(--display);font-weight:800;font-size:26px;text-transform:uppercase}
+#sheet .shn small{color:var(--mute)}
+#sheet .shl{display:grid;gap:10px}
+#sheet .shl .btn{min-height:48px;display:flex;align-items:center;justify-content:center;text-decoration:none}
+#sheet .btn.danger{border-color:#7a2a35;color:var(--bad)}
+#sheet .panel{margin-top:10px;padding:12px}
+
+/* menu and ranks */
+body.app #app{padding:12px 14px}
+.am{display:flex;flex-direction:column;gap:14px;min-height:calc(100dvh - 160px)}
+.am>*{min-width:0}
+.am .seg button{min-height:42px}
+.am-hero{display:grid;gap:3px}
+.am-t{font-family:var(--display);font-weight:800;font-size:28px;line-height:1.05;text-transform:uppercase}
+.am-t em{font-style:normal;color:var(--amber)}
+.am-s{color:var(--mute);font-size:14px}
+.am-sec .eyebrow{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:8px}
+.am-eras{display:flex;gap:8px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none}
+.am-eras::-webkit-scrollbar{display:none}
+.am-eras button{flex:none;min-height:42px;padding:0 16px;border-radius:99px;border:1px solid var(--line2);background:var(--panel2);color:var(--text);font-family:var(--display);font-weight:700;font-size:17px;letter-spacing:.04em;cursor:pointer}
+.am-eras button.on{background:var(--amber);border-color:var(--amber);color:#1a1200}
+.am-custom{margin:2px 0 8px}
+.am-custom summary{color:var(--mute);font-size:14px;padding:6px 0;cursor:pointer}
+.am .note{font-size:12.5px;margin:0}
+.am-modes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.am-mode{display:grid!important;grid-template-columns:1fr!important;gap:3px!important;padding:12px!important;text-align:left;min-height:66px}
+.am-mode b{font-family:var(--display);font-size:20px;text-transform:uppercase;letter-spacing:.04em}
+.am-mode span{font-size:12.5px;color:var(--mute);line-height:1.25}
+.am-mode.on{border-color:var(--amber);box-shadow:0 0 0 1px var(--amber)}
+.am .go{min-height:58px;font-size:22px;width:100%;margin-top:auto;flex:none}
+body.app .acct a.btn{text-decoration:none}
+.llist{display:grid;gap:0}
+.lrow{display:grid;grid-template-columns:30px minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:10px 2px;border-bottom:1px solid var(--line)}
+.lrow:has(.ln:empty){grid-template-columns:minmax(0,1fr) auto auto}
+.ln{color:var(--mute);font-family:var(--display);font-weight:700;font-size:17px}
+.lw{display:grid;min-width:0;font-weight:600}
+.lw>span,.lw{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lw small{color:var(--mute);font-weight:400;font-size:12px;overflow:hidden;text-overflow:ellipsis}
+.lr{font-family:var(--display);font-weight:700;font-size:18px}
+.ls{font-family:var(--display);font-weight:800;font-size:18px;color:var(--amber);min-width:44px;text-align:right}
+body.app .phead .btn{display:none}
+
+/* draft: one focus, fixed action bar */
+body.app .dbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:40;align-items:center;gap:10px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:#0b1220;border-top:2px solid var(--amber)}
+body.app:has(.dbar){padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+.adr{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.adr-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.dots{display:flex;gap:5px}
+.dots i{width:14px;height:6px;border-radius:3px;background:#1b2740}
+.dots i.d{background:var(--amber)}
+.dots i.c{background:var(--text)}
+body.app .adr .reelbox{min-height:68px;padding:8px 14px;gap:12px}
+body.app .adr .reelbox .v{font-size:24px}
+body.app .adr .reelbox .y{font-size:34px}
+body.app .adr .reelbox #reelC svg{width:40px;height:40px}
+.achips{display:flex;gap:8px;flex-wrap:wrap}
+.chip.hot{border-color:var(--hot);color:var(--hot)}
+body.app .achips .chip{min-height:38px;padding:0 14px}
+body.app .mini{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:0;cursor:pointer}
+body.app .adr .mini::before{content:"Squad \00b7  tap to open the court";grid-column:1/-1;color:var(--mute);font-size:11px;letter-spacing:.1em;text-transform:uppercase}
+.plist{display:grid;gap:8px}
+.prow{--h:210;position:relative;display:grid;grid-template-columns:46px minmax(0,1fr) auto;gap:4px 12px;align-items:center;text-align:left;width:100%;padding:8px 12px;border-radius:12px;border:1px solid var(--line2);background:linear-gradient(90deg,hsla(var(--h),45%,22%,.55),var(--panel2) 60%);cursor:pointer;color:var(--text)}
+.prow.sel{border-color:var(--amber);box-shadow:0 0 0 2px var(--amber)}
+.prow.dis{opacity:.45}
+.prow .pmn{display:grid;gap:2px;min-width:0}
+.prow .pnm{font-family:var(--display);font-weight:700;font-size:20px;line-height:1.05;text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prow .pmt{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.prow .pos{margin:0}
+.prow .pw{font-size:12px;color:var(--bad);font-weight:600}
+.prow .pq{font-size:12.5px;color:var(--mute)}
+.prow .pq b{color:var(--text);font-weight:600}
+.prow .ovr{font-size:30px}
+.prow .pex{grid-column:1/-1;display:grid;gap:6px;padding-top:8px;border-top:1px solid var(--line2);margin-top:4px}
+.prow .pgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;font-size:11px;color:var(--mute);text-align:center}
+.prow .pgrid b{display:block;color:var(--text);font-size:14px}
+.prow .tdesc{display:block}
+
+#sheet .court{max-width:320px;margin-left:auto;margin-right:auto}
+#sheet .bench{max-width:360px;margin-left:auto;margin-right:auto}
+body.app .adr .reelbox{min-height:60px}

@@ -3,6 +3,9 @@
   'use strict';
   const E = Engine, LG = League;
   const app = document.getElementById('app');
+  // The Android app (Capacitor WebView) gets its own phone layout; the website keeps the normal one. ?app=1 previews it in a browser.
+  const APP = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) || /[?&]app=1\b/.test(location.search);
+  if (APP) document.body.classList.add('app');
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const MIN_POOL = 60;
   const COMPS = {
@@ -186,6 +189,7 @@
     if (S.screen !== 'game') stopLive();
     app.innerHTML = (SCREENS[S.screen] || SCREENS.menu)();
     if (AFTER[S.screen]) AFTER[S.screen]();
+    if (APP) { renderTabs(); refreshSheet(); }
   }
   function setPool() { S.pool = S.teams.filter(t => t.season >= S.from && t.season <= S.to); }
   function posChips(p) {
@@ -215,6 +219,14 @@
   function setProg(p) { S.prog = p; applyCosmetics(); renderAcct(); }
   function renderAcct() {
     const el = document.getElementById('acct');
+    if (APP) {
+      if (S.acct) {
+        const p = S.prog, eq = p && p.equipped;
+        el.innerHTML = (p ? `<button class="lvbtn" data-a="profile" aria-label="Level ${p.level}"><span class="lv">Lv ${p.level}</span><span class="lvbar"><i style="width:${p.max ? 100 : Math.round(100 * p.into / p.span)}%"></i></span></button><button class="cnchip" data-a="profile" aria-label="Coins">${COIN}<span class="num">${p.coins}</span></button>` : '')
+          + `<button class="nmbtn" data-a="account"><span class="nmt" style="${fxStyle(eqItem(eq, 'namefx').id)}">${esc(S.acct.name)}</span></button>`;
+      } else el.innerHTML = window.Ads && Ads.native ? '<button class="btn sm pri" data-a="nativelogin">Sign in</button>' : '<a class="btn sm pri" href="/api/auth/login">Sign in</a>';
+      return;
+    }
     if (S.acct) {
       const p = S.prog, eq = p && p.equipped;
       const chip = p ? `<button class="lvbtn" data-a="profile" title="Level, coins and shop"><span class="lv">Lv ${p.level}</span><span class="lvbar"><i style="width:${p.max ? 100 : Math.round(100 * p.into / p.span)}%"></i></span><span class="cn">${COIN}${p.coins}</span></button>` : '';
@@ -277,6 +289,7 @@
     return `${n} team-seasons in the pool. ` + (n < MIN_POOL ? '<b class="warn">Widen the range (at least ' + MIN_POOL + ' needed).</b> ' : '') + (lim ? 'Before 1974 the database has no blocks, steals or turnovers, so those players have limited stats.' : S.comp === 'el' && S.from < 2016 ? 'Before 2016 a season is about 20 games (group stage and Top 16), so older ratings are estimated a little more cautiously. Players who changed clubs mid-season are left out.' : 'Full statistics for every player.');
   }
   SCREENS.menu = () => {
+    if (APP) return appMenu();
     const runs = (S.runs || []).filter(r => (r.comp || 'nba') === S.comp);
     const best = runs.slice().sort((a, b) => (b.score || 0) - (a.score || 0))[0];
     const titles = runs.filter(r => r.champ).length, perfect = runs.filter(r => r.l === 0).length;
@@ -530,6 +543,7 @@
       <div class="note courthint">${hint}${vis ? ' Team average: <b>' + avg + '</b>' : ' Ratings are hidden until the draft ends.'}</div></div>`;
   }
   SCREENS.draft = () => {
+    if (APP) return appDraft();
     const D = S.D;
     D.rep = Report.analyze(D.picks, S.pool, poolKey());
     const t = D.phase === 'choose' ? D.cur : D.reel;
@@ -550,9 +564,9 @@
       ${miniRoster()}<div class="grid2"><div><div class="stage">${reel}${acts}</div>${cards}</div><div>${rosterPanel()}${teamReport(D.picks, 'Team report')}</div></div>${draftBar()}`;
   };
   // Phone-only strip: who is on each position so far (tap the court below to move players).
-  function miniRoster() {
+  function miniRoster(tap) {
     const D = S.D, P = D.picks, as = P.length ? E.assign(P) : [], vis = !S.hard || S.revealed;
-    return `<div class="mini">${E.POS.map(pos => { const ps = P.filter((p, i) => as[i] === pos); return `<div class="mc"><b>${pos}</b>${[0, 1].map(k => ps[k] ? `<span class="mp">${esc(shortName(ps[k].name))}${vis ? ` <i>${dp(ps[k])}</i>` : ''}</span>` : '<span class="mp e">&ndash;</span>').join('')}</div>`; }).join('')}</div>`;
+    return `<div class="mini" ${tap ? 'data-a="squad" role="button" aria-label="Open squad"' : ''}>${E.POS.map(pos => { const ps = P.filter((p, i) => as[i] === pos); return `<div class="mc"><b>${pos}</b>${[0, 1].map(k => ps[k] ? `<span class="mp">${esc(shortName(ps[k].name))}${vis ? ` <i>${dp(ps[k])}</i>` : ''}</span>` : '<span class="mp e">&ndash;</span>').join('')}</div>`; }).join('')}</div>`;
   }
   // Phone-only sticky bar: the chosen player, where he goes, and the Draft button, always in reach.
   function draftBar() {
@@ -563,6 +577,111 @@
     return `<div class="dbar sel"><div class="dbi"><div class="dbn">${esc(shortName(sp.name))}${vis ? ` <span class="ovr ${ovrCls(dp(sp))}">${dp(sp)}</span>` : ''}</div>
       <div class="dbp">${fp.length > 1 ? fp.map(x => `<button class="pchip ${D.selPos === x ? 'on' : ''}" data-a="place" data-v="${x}">${x}</button>`).join('') : `<span class="pchip on">${esc(fp[0] || '')}</span>`}</div></div>
       <button class="btn pri" data-a="confirm">Draft</button></div>`;
+  }
+
+  // ---------- Android app layout: tabs, sheets, menu, ranks and a one-screen draft ----------
+  const TAB_IC = {
+    menu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M5.6 5.6c3.600 3.200 3.600 9.600 0 12.800M18.400 5.600c-3.600 3.200-3.600 9.600 0 12.800"/></svg>',
+    ranks: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/></svg>',
+    profile: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8h12l-1 12H7z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>',
+    account: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>'
+  };
+  const TAB_SCREENS = ['menu', 'ranks', 'profile'];
+  function renderTabs() {
+    let nav = document.getElementById('tabs');
+    if (!nav) { nav = document.createElement('nav'); nav.id = 'tabs'; nav.setAttribute('aria-label', 'Main'); document.body.appendChild(nav); }
+    const show = TAB_SCREENS.includes(S.screen);
+    document.body.classList.toggle('hastabs', show);
+    if (!show) { nav.innerHTML = ''; return; }
+    const it = (id, act, label) => `<button class="${S.screen === id ? 'on' : ''}" data-a="${act}" data-v="${id}">${TAB_IC[id]}<span>${label}</span></button>`;
+    nav.innerHTML = it('menu', 'navtab', 'Play') + it('ranks', 'navtab', 'Ranks') + it('profile', 'navtab', 'Shop') + it('account', 'account', 'Account');
+  }
+  function sheetHtml() {
+    if (S.sheet === 'squad' && S.D) {
+      return `<div class="shh"><h2>Your squad &middot; ${S.D.picks.length}/10</h2><button class="btn sm" data-a="sheetclose">Close</button></div>${rosterPanel()}${teamReport(S.D.picks, 'Team report')}`;
+    }
+    if (S.sheet === 'account') {
+      const p = S.prog;
+      const head = S.acct ? `<div class="shn"><span style="${fxStyle(eqItem(p && p.equipped, 'namefx').id)}">${esc(S.acct.name)}</span>${p ? `<small>Level ${p.level} &middot; ${p.coins} coins</small>` : ''}</div>`
+        : `<div class="shn"><span>Guest</span><small>Results and progress are not saved.</small></div>`;
+      const login = S.acct ? '' : (window.Ads && Ads.native ? '<button class="btn pri" data-a="nativelogin">Sign in with Google</button>' : '<a class="btn pri" href="/api/auth/login">Sign in with Google</a>');
+      return `<div class="shh"><h2>Account</h2><button class="btn sm" data-a="sheetclose">Close</button></div>${head}
+        <div class="shl">${login}<button class="btn" data-a="acctrules">Rules</button><a class="btn" href="/privacy" target="_blank" rel="noopener">Privacy policy</a>
+        ${S.acct ? '<button class="btn" data-a="acctlogout">Sign out</button><button class="btn danger" data-a="acctdel">Delete my account and data</button>' : ''}</div>`;
+    }
+    return '';
+  }
+  function refreshSheet() {
+    let el = document.getElementById('sheet');
+    if (!el) { el = document.createElement('div'); el.id = 'sheet'; el.setAttribute('data-a', 'sheetclose'); el.innerHTML = '<div class="sh" data-a="noop"></div>'; document.body.appendChild(el); }
+    if (S.sheet === 'squad' && S.screen !== 'draft') S.sheet = null;
+    const h = S.sheet ? sheetHtml() : '';
+    el.classList.toggle('on', !!h);
+    if (h) { const sh = el.firstChild, y = sh.scrollTop; sh.innerHTML = h; sh.scrollTop = y; }
+  }
+  function appMenu() {
+    const runs = (S.runs || []).filter(r => (r.comp || 'nba') === S.comp);
+    const best = runs.slice().sort((a, b) => (b.score || 0) - (a.score || 0))[0];
+    return `<div class="am">
+      <div class="comps seg" id="comps">${Object.values(COMPS).map(c => `<button class="${S.comp === c.id ? 'on' : ''}" data-a="comp" data-v="${c.id}">${c.name}</button>`).join('')}</div>
+      <div class="am-hero"><div class="am-t">Draft 10. Coach them to <em>${RL().games}-0</em>.</div>
+        <div class="am-s">${S.acct ? (best ? 'Your best: <b class="led">' + best.w + '-' + best.l + '</b> &middot; ' + esc(trRes(best.res)) : 'No saved seasons yet.') : 'Guest: results are not saved.'}</div></div>
+      <section class="am-sec"><div class="eyebrow">Era <span class="led num" id="yrtxt">${S.from === CF().minY && S.to === CF().maxY ? 'All-Time' : S.from + ' &ndash; ' + S.to}</span></div>
+        <div class="am-eras" id="presets">${CF().presets.map(p => `<button class="${S.from === p[1] && S.to === p[2] ? 'on' : ''}" data-a="preset" data-f="${p[1]}" data-t="${p[2]}">${p[0]}</button>`).join('')}</div>
+        <details class="am-custom"><summary>Custom range</summary>${rangeHtml()}</details>
+        <div class="note" id="eranote">${eraInfo()}</div></section>
+      <section class="am-sec"><div class="eyebrow">Draft mode</div>
+        <div class="am-modes">
+          <button class="mode am-mode ${!S.hard ? 'on' : ''}" data-a="hard" data-v="0"><b>Normal</b><span>Full stats visible</span></button>
+          <button class="mode am-mode ${S.hard ? 'on' : ''}" data-a="hard" data-v="1"><b>Hard</b><span>Stats hidden &middot; score x1.5</span></button>
+        </div></section>
+      <button class="btn pri go" data-a="start" id="startbtn" ${S.pool.length < MIN_POOL ? 'disabled' : ''}>Start draft</button><p class="note" id="startErr" role="alert"></p>
+    </div>`;
+  }
+  const rkRow = (n, who, sub, rec, sc) => `<div class="lrow"><span class="ln num">${n}</span><span class="lw">${who}<small>${sub}</small></span><span class="lr num">${rec}</span><span class="ls num">${sc}</span></div>`;
+  SCREENS.ranks = () => {
+    const mine = S.rk === 'mine';
+    let list;
+    if (mine) {
+      const rs = S.runs.filter(r => (r.comp || 'nba') === S.comp);
+      list = !S.acct ? '<p class="note">Sign in with Google to save your seasons and achievements.</p>' : !rs.length ? '<p class="note">No saved ' + CF().name + ' seasons yet.</p>'
+        : rs.slice(0, 30).map(r => rkRow('', esc(trRes(r.res)), (r.hard ? 'Hard' : 'Normal') + ' &middot; ' + esc(r.eraLabel || ''), r.w + '-' + r.l, r.score)).join('');
+    } else {
+      list = !S.board.length ? '<p class="note">No entries yet. Finish a season to get on the board.</p>'
+        : S.board.map((b, i) => rkRow(i + 1, `<span style="${fxStyle(b.fx)}">${esc(b.name)}</span>`, esc(trRes(b.res)) + (b.hard ? ' &middot; Hard' : ''), b.w + '-' + b.l, b.score)).join('');
+    }
+    return `<div class="am">
+      <div class="comps seg" id="comps">${Object.values(COMPS).map(c => `<button class="${S.comp === c.id ? 'on' : ''}" data-a="comp" data-v="${c.id}">${c.name}</button>`).join('')}</div>
+      <div class="seg rk"><button class="${!mine ? 'on' : ''}" data-a="rk" data-v="board">Leaderboard</button><button class="${mine ? 'on' : ''}" data-a="rk" data-v="mine">My seasons</button></div>
+      <div class="llist">${list}</div></div>`;
+  };
+  function playerRow(p, i) {
+    const D = S.D, t = D.cur, sel = D.sel === i;
+    const taken = D.picks.some(x => x.name === p.name), fits = !taken && E.canAdd(D.picks, p), dis = taken || !fits, vis = statsVisible();
+    const why = taken ? '<span class="pw">On roster</span>' : !fits ? '<span class="pw">No open slot</span>' : '';
+    const quick = vis ? `<span class="pq"><b>${dec(p.ppg)}</b> PTS <b>${dec(p.rpg)}</b> REB <b>${dec(p.apg)}</b> AST</span>` : '<span class="pq">Stats hidden</span>';
+    const st = (l, v) => `<span>${l}<b>${v}</b></span>`;
+    const more = sel && vis ? `<span class="pex"><span class="pgrid">${st('MIN', dec(p.mpg))}${st('STL', dec(p.spg))}${st('BLK', dec(p.bpg))}${st('FG%', pct(p.fg))}${st('3P%', pct(p.tp))}</span>${traitBadge(p, true)}${honBadges(p)}</span>` : '';
+    return `<button class="prow ${sel ? 'sel' : ''} ${dis ? 'dis' : ''}" style="--h:${hueOf(t.tm)};${clubStyle(t.tm)}" data-a="sel" data-i="${i}" ${dis ? 'aria-disabled="true"' : ''}>
+      <span class="pav">${avatar(p.name, t.tm, 46, vis ? dp(p) : null, p.pos, t.season)}</span>
+      <span class="pmn"><b class="pnm">${esc(p.name)}</b><span class="pmt">${posChips(p)}${why}</span>${quick}</span>
+      <span class="ovr ${vis ? ovrCls(dp(p)) : 'tq'}">${vis ? dp(p) : '??'}</span>${more}</button>`;
+  }
+  function appDraft() {
+    const D = S.D;
+    D.rep = Report.analyze(D.picks, S.pool, poolKey());
+    const t = D.phase === 'choose' ? D.cur : D.reel;
+    const reel = `<div class="reelbox ${D.phase === 'spinning' ? 'spin' : ''} ${D.landed ? 'land' : ''}" id="reelbox" style="${t ? clubStyle(t.tm) : ''}"><div id="reelC">${t ? crest(t.tm, 54) : ''}</div><div class="t"><small>Team</small><div class="v" id="reelT">${t ? esc(t.name) : 'Spin to start'}</div></div><div class="y led num" id="reelY">${t ? t.season : '----'}</div></div>`;
+    const dots = '<div class="dots" aria-label="Pick ' + Math.min(D.round + 1, 10) + ' of 10">' + Array.from({ length: 10 }, (_, k) => `<i class="${k < D.round ? 'd' : k === D.round ? 'c' : ''}"></i>`).join('') + '</div>';
+    const chips = D.phase === 'choose' ? `<div class="achips"><button class="chip" data-a="respin" ${D.skips <= 0 ? 'disabled' : ''}>Re-spin &middot; ${D.skips}</button>
+      ${D.skips <= 0 && !D.bonus ? '<button class="chip hot" data-a="bonusspin">+1 re-spin &middot; ad</button>' : ''}
+      ${S.hard ? `<button class="chip" data-a="scout" ${(D.scouts <= 0 || D.scoutedId === D.cur.id) ? 'disabled' : ''}>Scout &middot; ${D.scouts}</button>` : ''}</div>` : '';
+    let body = '', bar = '';
+    if (D.phase === 'choose') { body = `<div class="plist">${D.cur.players.map((p, i) => playerRow(p, i)).join('')}</div>`; bar = draftBar(); }
+    else if (D.phase === 'idle') bar = `<div class="dbar"><div class="dbi"><span class="dbh">Pick ${Math.min(D.round + 1, 10)} of 10: spin for a team and season</span></div><button class="btn pri" data-a="spin">Spin</button></div>`;
+    else bar = '<div class="dbar"><div class="dbi"><span class="dbh">Spinning...</span></div></div>';
+    return `<div class="adr"><div class="adr-top">${dots}<span class="pill">${S.hard ? 'Hard' : 'Normal'}</span></div>
+      ${D.err ? `<div class="banner" role="alert">${esc(D.err)}</div>` : ''}${reel}${chips}${miniRoster(true)}${body}</div>${bar}`;
   }
 
   // ---------- coach panel ----------
@@ -863,7 +982,7 @@
     return `<div class="nprev" style="${fxStyle(it.id)}">${esc((S.acct && S.acct.name) || 'Coach')}</div>`;
   }
   SCREENS.profile = () => {
-    const p = S.prog; if (!S.acct || !p) return '<div class="panel"><p class="note">Sign in with Google to earn XP and unlock cosmetics.</p><button class="btn" data-a="profback">Back</button></div>';
+    const p = S.prog; if (!S.acct || !p) return '<div class="panel"><p class="note">Sign in with Google to earn XP and unlock cosmetics.</p>' + (APP ? (window.Ads && Ads.native ? '<button class="btn pri" data-a="nativelogin">Sign in with Google</button>' : '<a class="btn pri" href="/api/auth/login">Sign in with Google</a>') : '<button class="btn" data-a="profback">Back</button>') + '</div>';
     const eq = p.equipped || {}, pct = p.max ? 100 : Math.round(100 * p.into / p.span), title = titleOf(eqItem(eq, 'title').id);
     const own = it => it.price === 0 || p.owned.includes(it.id);
     return `<div class="phead"><h2>Profile</h2><button class="btn pri" data-a="profback">Back</button></div>
@@ -1510,6 +1629,15 @@
         document.body.insertAdjacentHTML('beforeend', `<div class="modal"><div class="box"><h2>Sign-in failed</h2><p class="note">Google sign-in did not complete. Try again in a moment.</p>${why ? '<p class="note">' + esc(why) + '</p>' : ''}<div class="ctrl"><button class="btn pri" data-a="closemodal">Close</button></div></div></div>`);
       }
     },
+    navtab(d) { if (S.screen === 'game') return; go(d.v); },
+    account() { S.sheet = 'account'; refreshSheet(); },
+    squad() { S.sheet = 'squad'; refreshSheet(); },
+    sheetclose() { S.sheet = null; refreshSheet(); },
+    noop() { },
+    acctrules() { S.sheet = null; refreshSheet(); ACTIONS.rules(); },
+    acctlogout() { S.sheet = null; refreshSheet(); ACTIONS.logout(); },
+    acctdel() { S.sheet = null; refreshSheet(); ACTIONS.delacct(); },
+    rk(d) { S.rk = d.v; render(); },
     rules() {
       document.body.insertAdjacentHTML('beforeend', `<div class="modal"><div class="box"><h2>Rules</h2>
       <p><b>Draft.</b> Ten times, spin a random team and season from your chosen era and take one player from that roster. Every position (PG, SG, SF, PF, C) needs exactly two players. Versatile players can fill more than one position. You get 2 re-spins. Hard mode hides stats and overalls, with one Scout to reveal a full roll.</p>
