@@ -19,7 +19,7 @@ body.app .nmbtn{min-width:0}
 body.app .nmbtn .nmt{display:block;max-width:86px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* bottom navigation */
-body.app.hastabs #tabs{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;left:0;right:0;bottom:0;z-index:45;background:#0b1220;border-top:1px solid var(--line2);padding-bottom:env(safe-area-inset-bottom)}
+body.app.hastabs #tabs{display:grid;grid-template-columns:repeat(var(--n,4),1fr);position:fixed;left:0;right:0;bottom:0;z-index:45;background:#0b1220;border-top:1px solid var(--line2);padding-bottom:env(safe-area-inset-bottom)}
 body.app.hastabs{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 #tabs button{background:none;border:0;color:var(--mute);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:60px;padding:6px 0;font-family:var(--display);font-weight:700;font-size:13px;letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
 #tabs button svg{width:25px;height:25px}
@@ -223,3 +223,43 @@ body.app #alerts .banner:not(.win){display:none}
 body.app .ctcourt~.eyebrow{display:none}
 body.app .sb .mid .sub,body.app .sb .mid small{display:none}
 body.app .sb .tm .qs,body.app .sb .tm small{font-size:11px}
+
+/* re-spin row */
+.rsp{display:flex;gap:10px;flex:none}
+.rsp-b{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:10px;min-height:54px;padding:6px 14px;border-radius:14px;border:2px solid var(--amber);background:rgba(255,176,32,.1);color:var(--text);cursor:pointer;text-align:left;position:relative}
+.rsp-b svg{width:26px;height:26px;flex:none;color:var(--amber)}
+.rsp-b span{display:grid;line-height:1.1}
+.rsp-b b{font-family:var(--display);font-size:19px;text-transform:uppercase;letter-spacing:.04em}
+.rsp-b small{font-size:13px;color:var(--mute)}
+.rsp-b:disabled{opacity:.4;border-color:var(--line2);background:var(--panel2)}
+.rsp-b:disabled svg{color:var(--mute)}
+.rsp-b.ad{border-color:var(--hot);background:rgba(255,106,26,.14);animation:adpulse 1.6s ease-in-out infinite}
+.rsp-b.ad svg{color:var(--hot)}
+.rsp-b.ad em{position:absolute;top:-9px;right:10px;font-style:normal;font-family:var(--display);font-weight:800;font-size:14px;background:var(--hot);color:#fff;border-radius:10px;padding:1px 8px}
+@keyframes adpulse{0%,100%{box-shadow:0 0 0 0 rgba(255,106,26,.55);transform:scale(1)}50%{box-shadow:0 0 0 9px rgba(255,106,26,0);transform:scale(1.03)}}
+@media (prefers-reduced-motion:reduce){.rsp-b.ad{animation:none}}
+
+/* starters and pick sheet */
+button.strow{width:100%;text-align:left;color:var(--text);font:inherit;cursor:pointer}
+.strow .stn small{display:block}
+.pk{display:grid;gap:8px}
+.pkr{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;padding:10px 12px;border-radius:12px;border:1px solid var(--line2);background:var(--panel2);color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.pkr.on{border-color:var(--amber);background:rgba(255,176,32,.12)}
+.pkr .stn{display:grid;min-width:0}
+.pkr .stn b{font-family:var(--display);font-size:18px;text-transform:uppercase;line-height:1.05;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pkr .stn small{color:var(--mute);font-size:12px}
+.pkr .ovr{font-size:20px;min-width:38px}
+
+/* minutes steppers */
+.mstep{display:flex;align-items:center;gap:10px;margin-top:6px}
+.mstep .mb{flex:none;width:48px;height:44px;border-radius:12px;border:1px solid var(--line2);background:var(--panel2);color:var(--text);font-size:26px;line-height:1;cursor:pointer}
+.mstep .mb:active{background:rgba(255,176,32,.2);border-color:var(--amber)}
+.mbar{position:relative;flex:1;height:44px;border-radius:12px;background:var(--panel2);border:1px solid var(--line2);overflow:hidden;display:flex;align-items:center;justify-content:center}
+.mbar i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,rgba(255,176,32,.35),rgba(255,106,26,.55));transition:width .12s}
+.mbar .mv{position:relative;font-weight:800;font-size:18px;min-width:0;text-align:center}
+.mtotal.sticky{position:sticky;top:0;z-index:5;background:var(--panel);margin-bottom:6px}
+.rtop .pill.st{background:rgba(255,176,32,.18);color:var(--amber)}
+body.app.hastabs #sheet.on{bottom:calc(61px + env(safe-area-inset-bottom))}
+body.app .cp-tabs button{font-size:13.5px;letter-spacing:.02em;padding:7px 2px}
+.rsp-b.ad em{position:static;margin-left:auto;flex:none}
+.rsp-b.ad small{white-space:nowrap}
