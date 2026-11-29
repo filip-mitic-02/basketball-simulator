@@ -184,7 +184,7 @@
     catch (e) { /* not enough coins or already owned: the screen below shows the real state */ try { const me = await api('/api/me'); if (me.prog) setProg(me.prog); } catch (e2) { } }
     if (S.screen === 'profile') { const y = window.scrollY; render(); window.scrollTo(0, y); }
   }
-  function go(screen) { S.screen = screen; render(); window.scrollTo(0, 0); }
+  function go(screen) { S.screen = screen; if (screen === 'prep' || screen === 'coach') S.ctab = 'lineup'; if (screen === 'hub') S.htab = S.htab || 'games'; render(); window.scrollTo(0, 0); }
   function render() {
     if (S.screen !== 'game') stopLive();
     const lst = APP && document.querySelector('.lyr-list'), lst0 = lst ? lst.scrollTop : 0;
@@ -700,6 +700,60 @@
       ${D.err ? `<div class="banner" role="alert">${esc(D.err)}</div>` : ''}${rosterPanel()}</div>${layer}${bar}`;
   }
 
+  // ---------- Android app: roster setup (lineup, tactics, report) and the season hub ----------
+  const tacticSec = (title, tbl, cur, act, F) => `<div class="tsec"><div class="th">${title}</div><div class="chips">${Object.keys(tbl).map(k => { const f = F && F.fit[k]; return `<button class="chip ${cur === k ? 'on' : ''}${f && f.rec ? ' best' : ''}${f && f.weak ? ' weak' : ''}" data-a="${act}" data-v="${k}">${Array.isArray(tbl[k]) ? tbl[k][0] : tbl[k]}</button>`; }).join('')}</div><div class="td">${Array.isArray(tbl[cur]) ? esc(tbl[cur][1]) : esc(AUTO_D[cur])}${F && F.fit[cur] && (F.fit[cur].rec || F.fit[cur].weak) ? ` <b class="fitnote ${F.fit[cur].rec ? 'yes' : 'no'}">${F.fit[cur].rec ? 'Best fit.' : 'Poor fit.'}</b> ${esc(F.fit[cur].why)}` : ''}</div></div>`;
+  function appCoach(prep) {
+    const P = S.user.players, plan = S.plan, tot = plan.mins.reduce((a, b) => a + b, 0), F = fitOf(), tab = S.ctab || 'lineup';
+    const rep = Report.analyze(P, S.pool, poolKey());
+    const top = prep ? `<div class="cp-top"><input type="text" id="tname" value="${esc(S.teamName)}" maxlength="24" aria-label="Team name"><div class="cp-sum"><span><b>${teamAvg()}</b>Overall</span>${rep && !rep.partial ? `<span><b>${rep.wins}</b>Proj. wins</span>` : ''}</div></div>` : '';
+    const seg = `<div class="seg cp-tabs">${[['lineup', 'Lineup'], ['tactics', 'Tactics'], ['report', 'Report']].map(([k, n]) => `<button class="${tab === k ? 'on' : ''}" data-a="ctab" data-v="${k}">${n}</button>`).join('')}</div>`;
+    let body = '';
+    if (tab === 'lineup') {
+      const five = plan.starters.map((pi, k) => {
+        const p = P[pi];
+        return `<label class="strow"><span class="sl">${esc(p.slot)}</span><span class="stw">${crest(p.fromTm, 28)}<span class="stn"><b>${esc(p.name)}</b><small>${p.fromSeason} ${esc(p.fromTm)}${injOf(pi) ? ' &middot; out ' + injOf(pi) : ''}</small></span></span><span class="ovr ${ovrCls(dp(p))}">${dp(p)}</span><span class="stc" aria-hidden="true"></span>
+          <select data-a="starter" data-k="${k}" aria-label="Starter ${k + 1}">${P.map((q, i) => `<option value="${i}" ${pi === i ? 'selected' : ''}>${esc(q.name)} (${esc(q.slot)})${injOf(i) ? ' - OUT' : ''}</option>`).join('')}</select></label>`;
+      }).join('');
+      const rows = P.map((p, i) => `<div class="rrow"><div class="rtop">${crest(p.fromTm, 20)}<b>${esc(p.name)}</b><span class="pill">${esc(p.slot)}</span>${injOf(i) ? '<span class="inj">Out ' + injOf(i) + '</span>' : ''}<span class="ovr ${ovrCls(dp(p))}">${dp(p)}</span></div>
+        <div class="mrow"><input class="mins" type="range" min="0" max="${RL().maxMin}" step="1" value="${plan.mins[i]}" data-a="mins" data-i="${i}" aria-label="Minutes for ${esc(p.name)}"><span class="num mv" id="m${i}">${plan.mins[i]}</span></div></div>`).join('');
+      body = `<div class="eyebrow">Starting five <span class="eh">tap a row to change</span></div><div class="five2">${five}</div>
+        <div class="eyebrow" style="margin-top:16px">Rotation and minutes</div><div class="rlist">${rows}</div>
+        <div class="mtotal ${tot === RL().mins ? 'ok' : ''}"><span>Total target minutes</span><b class="num"><span id="mtot">${tot}</span> / ${RL().mins}</b></div>
+        <div class="note">Targets steer automatic substitutions. In close late-game situations your best players stay on regardless.</div>
+        <div style="margin-top:10px"><button class="btn sm" data-a="resetplan">Reset rotation to recommended</button></div>`;
+    } else if (tab === 'tactics') {
+      const recBar = F ? `<div class="recbar"><div><b>Tactics that fit your roster</b><span>${F.best.off || F.best.def ? 'Options marked best fit suit this roster. They update when you change minutes or starters.' : 'No tactic stands out right now. Balanced and Man are a safe choice.'}</span></div>${F.best.off || F.best.def ? `<button class="btn sm pri" data-a="applyrec" ${recMissing(F) ? '' : 'disabled'}>${recMissing(F) ? 'Apply recommended' : 'Applied'}</button>` : ''}</div>` : '';
+      body = `${recBar}${tacticSec('Tempo', TEMPO_I, plan.tempo, 'tempo', null)}${tacticSec('Offense', OFF_I, plan.off, 'off', F)}${tacticSec('Defense', DEF_I, plan.def, 'def', F)}${tacticSec('Substitutions in games', AUTO_I, plan.auto, 'auto', null)}`;
+    } else body = teamReport(P, 'Team report');
+    const bar = prep ? '<div class="dbar"><div class="dbi"><span class="dbh">Change anything later, even live.</span></div><button class="btn pri" data-a="beginSeason">Start season</button></div>'
+      : '<div class="dbar"><div class="dbi"><span class="dbh">Changes apply from the next game.</span></div><button class="btn pri" data-a="coachBack">Done</button></div>';
+    return `<div class="cp">${top}${S.hard && prep ? '<div class="banner">Hard mode: your players are revealed so you can set the rotation.</div>' : ''}${seg}<div class="cp-body">${body}</div></div>${bar}`;
+  }
+  function appHub() {
+    const L = S.L, r = L.rec[0], tab = S.htab || 'games';
+    const tabs = list => `<div class="seg cp-tabs">${list.map(([k, n]) => `<button class="${tab === k ? 'on' : ''}" data-a="htab" data-v="${k}">${n}</button>`).join('')}</div>`;
+    if (L.phase === 'seasonDone') {
+      const t = ['awards', 'table', 'stats'].includes(tab) ? tab : 'awards';
+      const c = t === 'awards' ? `${trophyCase(L)}<div class="panel" style="margin-top:12px"><div class="eyebrow">Regular season awards</div>${awardsHtml(L)}</div>` : t === 'table' ? `<div class="panel"><div class="eyebrow">Standings</div>${standingsHtml()}</div>` : `<div class="panel"><div class="eyebrow">Season stats</div>${statsHtml()}</div>`;
+      return `<div class="panel hubh" style="text-align:center"><div class="muted" style="font-family:var(--display);letter-spacing:.14em;text-transform:uppercase">Regular season complete</div><div class="rec led num">${r.w}&ndash;${r.l}</div>${r.l === 0 ? '<h2 style="color:var(--good)">Undefeated. ' + L.R.games + '-0.</h2>' : ''}<p class="note">Conference seed: ${LG.standings(L).filter(x => x.conf === L.conf[0]).findIndex(x => x.i === 0) + 1}</p></div>
+        <div class="seg cp-tabs" style="margin-top:12px">${[['awards', 'Awards'], ['table', 'Standings'], ['stats', 'Stats']].map(([k, n]) => `<button class="${t === k ? 'on' : ''}" data-a="htab" data-v="${k}">${n}</button>`).join('')}</div><div style="margin-top:12px">${c}</div>
+        <div class="dbar"><div class="dbi"><span class="dbh">Top seeds play the playoffs.</span></div><button class="btn pri" data-a="startpo">Start playoffs</button></div>`;
+    }
+    const g = LG.nextUserGame(L), o = oppSummary(g.opp), t = ['games', 'table', 'stats', 'report'].includes(tab) ? tab : 'games';
+    const c = t === 'games' ? `<div class="panel"><div class="eyebrow">Recent games</div>${lastGames()}</div>` : t === 'table' ? `<div class="panel"><div class="eyebrow">${L.R.po.conf < 2 ? 'Standings' : 'Conference standings'}</div>${standingsHtml()}</div>` : t === 'stats' ? `<div class="panel"><div class="eyebrow">Season stats</div>${statsHtml()}</div>` : teamReport(S.user.players, 'Team report');
+    return `${injBar()}<div class="panel hubh"><div class="row" style="justify-content:space-between;align-items:flex-end;flex-wrap:nowrap"><div><div class="muted" style="font-family:var(--display);letter-spacing:.12em;text-transform:uppercase;font-size:13px">${esc(S.teamName)} &middot; game ${L.day + 1} of ${L.R.games}</div><div class="rec led num">${r.w}&ndash;${r.l}</div></div>
+        <div style="text-align:right"><div class="muted" style="font-size:12px">Win streak</div><div class="led num" style="font-size:36px">${L.streak}</div></div></div>
+        <div class="lvbar big"><i style="width:${Math.round(100 * L.day / L.R.games)}%"></i></div>
+        <p class="note" style="margin:0">${r.l > 0 ? 'The undefeated run is over. Keep winning for seeding and the playoffs.' : 'Still undefeated. One loss ends the ' + L.R.games + '-0 chase.'}</p></div>
+      <div class="panel opp" style="margin-top:12px"><div class="vs">${g.userHome ? 'Home vs' : 'Away at'}</div>
+        <div class="row" style="flex-wrap:nowrap">${crest(o.t.tm, 40)}<div class="t">${esc(o.t.label)}</div></div>
+        <div class="note">${o.top.map(p => esc(p.name) + ' (' + dp(p) + ')').join(' &middot; ')}</div>
+        <div class="note">Roster strength <b>${od(o.ovr).toFixed(0)}</b> &middot; yours <b>${od(E.teamOvr(S.user, S.plan)).toFixed(0)}</b></div>
+        <div class="acts"><div class="arow"><button class="abtn main" data-a="play"><b>Coach this game</b><span>Play it possession by possession</span></button><button class="abtn" data-a="quick"><b>Quick sim</b><span>Get the result now</span></button></div>
+        <div class="arow2"><div class="segb"><button data-a="sim10">${IC.ten}Next 10 games</button><button data-a="simall">${IC.end}Rest of season</button></div><div class="segb"><button data-a="gocoach">${IC.tact}Tactics</button>${tradeBtn()}</div></div></div></div>
+      <div class="seg cp-tabs" style="margin-top:12px">${[['games', 'Games'], ['table', 'Table'], ['stats', 'Stats'], ['report', 'Report']].map(([k, n]) => `<button class="${t === k ? 'on' : ''}" data-a="htab" data-v="${k}">${n}</button>`).join('')}</div><div style="margin-top:12px">${c}</div>`;
+  }
+
   // ---------- coach panel ----------
   const fitOf = () => (S.hard && !S.revealed) || !S.user ? null : Report.tacticFit(S.user.players, S.plan);
   function tiles(obj, cur, act, F) {
@@ -741,11 +795,11 @@
       </div></div>`;
   }
   const teamAvg = () => (S.user.players.reduce((a, p) => a + dp(p), 0) / S.user.players.length).toFixed(1);
-  SCREENS.prep = () => `<div class="row" style="justify-content:space-between;margin-bottom:12px"><h2 style="font-size:36px">Roster complete</h2>
+  SCREENS.prep = () => APP ? appCoach(true) : `<div class="row" style="justify-content:space-between;margin-bottom:12px"><h2 style="font-size:36px">Roster complete</h2>
       <div class="row"><input type="text" id="tname" value="${esc(S.teamName)}" maxlength="24" aria-label="Team name"><button class="btn pri" data-a="beginSeason">Start season</button></div></div>
       ${S.hard ? '<div class="banner">Hard mode: your players are revealed so you can set the rotation.</div>' : ''}
       <p class="note">Team average overall <b>${teamAvg()}</b>. Set your starting five, minutes and tactics. You can change all of this during the season, and live in games during quarter breaks and timeouts.</p>${teamReport(S.user.players, 'Team report')}${coachPanel()}`;
-  SCREENS.coach = () => `<div class="row" style="justify-content:space-between;margin-bottom:12px"><h2 style="font-size:36px">Tactics</h2><button class="btn pri" data-a="coachBack">Back</button></div>${coachPanel()}`;
+  SCREENS.coach = () => APP ? appCoach(false) : `<div class="row" style="justify-content:space-between;margin-bottom:12px"><h2 style="font-size:36px">Tactics</h2><button class="btn pri" data-a="coachBack">Back</button></div>${coachPanel()}`;
 
   // ---------- season hub ----------
   function oppSummary(idx) { const t = S.L.teams[idx], top = t.players.slice().sort((a, b) => b.ovr - a.ovr).slice(0, 3); return { t, top, ovr: E.teamOvr(t, S.L.plans[idx]) }; }
@@ -861,6 +915,7 @@
       <div class="panel"><div class="eyebrow">Who goes?</div><div class="trtab">${head}${rows}</div></div>${offers}`;
   };
   SCREENS.hub = () => {
+    if (APP) return appHub();
     const L = S.L, r = L.rec[0];
     if (L.phase === 'seasonDone') {
       return `<div class="panel" style="text-align:center;padding:40px 16px"><div class="muted" style="font-family:var(--display);letter-spacing:.14em;text-transform:uppercase">Regular season complete</div>
@@ -1645,6 +1700,8 @@
         document.body.insertAdjacentHTML('beforeend', `<div class="modal"><div class="box"><h2>Sign-in failed</h2><p class="note">Google sign-in did not complete. Try again in a moment.</p>${why ? '<p class="note">' + esc(why) + '</p>' : ''}<div class="ctrl"><button class="btn pri" data-a="closemodal">Close</button></div></div></div>`);
       }
     },
+    ctab(d) { S.ctab = d.v; render(); window.scrollTo(0, 0); },
+    htab(d) { S.htab = d.v; render(); },
     navtab(d) { if (S.screen === 'game') return; go(d.v); },
     account() { S.sheet = 'account'; refreshSheet(); },
     squad() { S.sheet = 'squad'; refreshSheet(); },
@@ -1715,7 +1772,7 @@
     sel(d) {
       const D = S.D, p = D.cur.players[+d.i]; if (D.picks.some(x => x.name === p.name) || !E.canAdd(D.picks, p)) return;
       D.mv = null; D.sel = +d.i; const fp = fitPositions(p), main = String(p.elig || p.pos || '').split(',')[0];
-      D.selPos = fp.includes(main) ? main : fp[0]; render();
+      D.selPos = APP ? null : fp.includes(main) ? main : fp[0]; render();
     },
     startplace() { const D = S.D; if (D.sel == null || D.phase !== 'choose') return; D.placing = true; render(); },
     cancelplace() { S.D.placing = false; render(); },

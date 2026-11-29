@@ -144,3 +144,82 @@ body.app .adr .reelbox{min-height:60px}
 .lyr-f .btn.pri{min-height:48px;padding:0 24px;font-size:18px}
 body.app:has(.lyr){padding-bottom:calc(74dvh + 10px)}
 body.app:has(.lyr.min){padding-bottom:calc(64px + env(safe-area-inset-bottom))}
+
+/* bench: position and rating stack so neighbours never overlap */
+body.app .bench{padding:12px 4px 8px;gap:4px}
+body.app .bench .spot .pp{flex-direction:column;gap:2px;margin-top:1px}
+body.app .bench .spot .pp .ovr{font-size:15px;min-width:0;padding:0 6px}
+body.app .bench .spot .pl{font-size:13px;padding:0 6px}
+body.app .bench .spot .pl.dim{font-size:9px;letter-spacing:0;padding:0}
+body.app .bench .spot .nm{font-size:11px}
+
+/* shop: one row per category, swipe sideways */
+body.app .prof .note,body.app .prof [data-a="logout"]{display:none}
+body.app .phead{margin-bottom:8px}
+body.app .phead h2{font-size:22px!important}
+body.app .prof{padding:12px 14px}
+body.app .prof .pn b{font-size:24px}
+body.app .prof+.panel,body.app .panel:has(.shop){background:none;border:0;padding:0;margin-top:14px!important}
+body.app .shop{display:flex!important;gap:10px;overflow-x:auto;scroll-snap-type:x proximity;margin:0 -14px;padding:2px 14px 8px;scrollbar-width:none}
+body.app .shop::-webkit-scrollbar{display:none}
+body.app .shop .sitem{flex:0 0 152px;scroll-snap-align:start}
+body.app .panel:has(.shop)>.eyebrow{margin-bottom:8px}
+
+/* roster setup */
+.cp{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.cp-top{display:flex;align-items:center;gap:10px}
+.cp-top input{flex:1;min-width:0;height:46px;padding:0 12px;border-radius:10px;border:1px solid var(--line2);background:var(--panel2);font-size:17px}
+.cp-sum{display:flex;gap:12px}
+.cp-sum span{display:grid;justify-items:center;font-size:10.5px;color:var(--mute);text-transform:uppercase;letter-spacing:.06em}
+.cp-sum b{font-family:var(--display);font-size:24px;color:var(--amber);line-height:1}
+.cp-tabs button{min-height:42px;font-size:16px}
+.cp-body{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+.cp-body .eyebrow .eh{font-weight:500;letter-spacing:0;text-transform:none;margin-left:8px;color:var(--dim)}
+.five2{display:grid;gap:8px}
+.strow{position:relative;display:grid;grid-template-columns:34px minmax(0,1fr) auto 14px;gap:10px;align-items:center;padding:8px 12px;border-radius:12px;border:1px solid var(--line2);background:var(--panel2)}
+.strow .sl{font-family:var(--display);font-weight:800;font-size:17px;color:var(--amber)}
+.strow .stw{display:flex;align-items:center;gap:8px;min-width:0}
+.strow .stn{display:grid;min-width:0}
+.strow .stn b{font-family:var(--display);font-size:18px;text-transform:uppercase;line-height:1.05;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.strow .stn small{color:var(--mute);font-size:11.5px}
+.strow .ovr{font-size:20px;min-width:38px}
+.strow .stc{width:8px;height:8px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg)}
+.strow select{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px}
+.rlist{display:grid;gap:2px}
+.rrow{padding:8px 2px;border-bottom:1px solid var(--line)}
+.rtop{display:flex;align-items:center;gap:8px}
+.rtop b{font-family:var(--display);font-size:17px;text-transform:uppercase;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rtop .ovr{font-size:16px;min-width:34px;padding:0 6px}
+.rrow .mrow{display:flex;align-items:center;gap:12px;margin-top:4px}
+.rrow .mins{flex:1}
+.rrow .mv{min-width:26px;text-align:right;font-weight:700}
+.cp .tsec .chip{min-height:38px}
+.cp .tsec .chip.weak{border-color:#7a4a2a}
+
+/* season hub */
+.hubh .rec{font-size:60px;line-height:1}
+.hubh .lvbar.big{margin:8px 0}
+body.app:has(.cp),body.app:has(.hubh+.seg){padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+.cp-tabs{flex-wrap:nowrap}
+.cp-tabs button{flex:1 1 0;min-width:0;padding:7px 4px;font-size:15px}
+
+/* game: compact scoreboard, controls pinned to the bottom, short play by play */
+body.app #alerts .banner{padding:6px 10px;font-size:13px;margin-bottom:8px}
+body.app .sb{padding:8px 10px;margin-bottom:8px}
+body.app .sb .sc{font-size:44px}
+body.app .sb .clk{font-size:28px}
+body.app .gm{gap:10px}
+body.app .gm>.panel{padding:10px}
+body.app #ctrl{position:fixed;left:0;right:0;bottom:0;z-index:40;margin:0;gap:6px;background:#0b1220;border-top:2px solid var(--amber);padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
+body.app #ctrl .btn{min-height:40px;padding:0 12px;font-size:15px}
+body.app #ctrl .chip{min-height:40px;padding:0 12px}
+body.app:has(#ctrl){padding-bottom:calc(112px + env(safe-area-inset-bottom))}
+body.app .feed{height:170px}
+body.app .tabs{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}
+body.app .tabs::-webkit-scrollbar{display:none}
+body.app .tabs .chip{flex:none}
+body.app .bcol{flex:0 0 230px}
+body.app #alerts .banner:not(.win){display:none}
+body.app .ctcourt~.eyebrow{display:none}
+body.app .sb .mid .sub,body.app .sb .mid small{display:none}
+body.app .sb .tm .qs,body.app .sb .tm small{font-size:11px}
