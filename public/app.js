@@ -1037,6 +1037,22 @@
 
   // ---------- season end ----------
   const resultLabel = L => Core.resultLabel(L);
+  // Android app: leaving a run in progress (logo tap or the system Back button) asks first, so a stray tap cannot lose a draft or a season.
+  function askLeave() {
+    if (document.querySelector('.modal')) return;
+    document.body.insertAdjacentHTML('beforeend', '<div class="modal"><div class="box"><h2>Leave this run?</h2><p>Your draft or season in progress will be lost.</p><div class="ctrl"><button class="btn pri" data-a="closemodal">Stay</button><button class="btn" data-a="leaverun">Leave</button></div></div></div>');
+  }
+  if (APP) {
+    try { history.pushState({ ps: 1 }, ''); } catch (e) { }
+    window.addEventListener('popstate', () => {
+      try { history.pushState({ ps: 1 }, ''); } catch (e) { }
+      if (document.querySelector('.modal')) { if (S.screen !== 'game') closeModal(); return; }
+      if (S.sheet) { S.sheet = null; refreshSheet(); renderTabs(); return; }
+      if (S.screen === 'game') { locked(); return; }
+      if (['draft', 'prep', 'coach', 'hub', 'trade', 'po'].includes(S.screen)) { askLeave(); return; }
+      if (['ranks', 'profile', 'end'].includes(S.screen)) { go('menu'); return; }
+    });
+  }
   function seedOf(L) { const st = LG.standings(L).filter(x => x.conf === L.conf[0]); return st.findIndex(x => x.i === 0) + 1; }
   function pathHtml(L) {
     const po = L.po; if (!po || !L.userInPlayoffs) return '<p class="note">The team did not qualify for the playoffs.</p>';
@@ -1168,7 +1184,7 @@
     const p = S.prog; if (!S.acct || !p) return '<div class="panel"><p class="note">Sign in with Google to earn XP and unlock cosmetics.</p>' + (APP ? (window.Ads && Ads.native ? '<button class="btn pri" data-a="nativelogin">Sign in with Google</button>' : '<a class="btn pri" href="/api/auth/login">Sign in with Google</a>') : '<button class="btn" data-a="profback">Back</button>') + '</div>';
     const eq = p.equipped || {}, pct = p.max ? 100 : Math.round(100 * p.into / p.span), title = titleOf(eqItem(eq, 'title').id);
     const own = it => it.price === 0 || p.owned.includes(it.id);
-    return `<div class="phead"><h2>Profile</h2><button class="btn pri" data-a="profback">Back</button></div>
+    return `<div class="phead"><h2>${APP ? "Shop" : "Profile"}</h2><button class="btn pri" data-a="profback">Back</button></div>
       <div class="panel prof"><div class="pn"><b style="${fxStyle(eqItem(eq, 'namefx').id)}">${esc(S.acct.name)}</b>${title ? `<span class="ptl">${esc(title)}</span>` : ''}</div>
         <div class="plv"><div class="pl1">Level <b>${p.level}</b></div><div class="pcoins">${COIN}<b>${p.coins}</b> coins</div></div>
         <div class="lvbar big"><i style="width:${pct}%"></i></div>
@@ -1804,7 +1820,12 @@
 
   // ---------- actions ----------
   const ACTIONS = {
-    home() { if (S.screen === 'loading' || S.screen === 'menu') return; if (S.screen === 'game') { locked(); return; } go('menu'); },
+    home() {
+      if (S.screen === 'loading' || S.screen === 'menu') return; if (S.screen === 'game') { locked(); return; }
+      if (APP && ['draft', 'prep', 'coach', 'hub', 'trade', 'po'].includes(S.screen)) { askLeave(); return; }
+      go('menu');
+    },
+    leaverun() { closeModal(); S.sheet = null; go('menu'); },
     profile() { if (S.screen === 'game') { locked(); return; } if (S.screen !== 'profile') S.back = S.screen; go('profile'); },
     profback() { go(S.back && S.back !== 'profile' ? S.back : 'menu'); },
     async shopbuy(d) { await shopOp('buy', d.i); },
