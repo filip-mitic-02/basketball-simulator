@@ -263,3 +263,65 @@ body.app.hastabs #sheet.on{bottom:calc(61px + env(safe-area-inset-bottom))}
 body.app .cp-tabs button{font-size:13.5px;letter-spacing:.02em;padding:7px 2px}
 .rsp-b.ad em{position:static;margin-left:auto;flex:none}
 .rsp-b.ad small{white-space:nowrap}
+
+/* sheet handle with chevron */
+#sheet .shg{display:flex;align-items:center;justify-content:center;width:100%;height:30px;margin:-8px 0 6px;padding:0;background:none;border:0;border-radius:0;color:var(--amber);cursor:pointer}
+#sheet .shg svg{width:30px;height:30px}
+
+/* awards: compact, two per row */
+body.app .awg,body.app .awg.big{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+body.app .awc{flex-direction:column;align-items:flex-start;gap:6px;padding:10px}
+body.app .awc .trophy{width:40px;height:40px}
+body.app .awc .an{font-size:18px}
+body.app .awc .al{font-size:11px}
+body.app .awc.champ{grid-column:1/-1;flex-direction:row;align-items:center}
+body.app .awts{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:4px;scrollbar-width:none}
+body.app .awts::-webkit-scrollbar{display:none}
+body.app .awt{flex:0 0 260px;scroll-snap-align:start}
+body.app .tc-row{flex-wrap:nowrap;overflow-x:auto;gap:14px;scrollbar-width:none}
+body.app .tc{flex:0 0 112px}
+body.app .tcase{padding:12px 14px}
+body.app .kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+body.app .kpi{padding:10px 12px}
+body.app .kpi .kv{font-size:34px}
+body.app .final{padding:16px}
+body.app .final .fm{gap:14px}
+body.app .final .rec{font-size:64px}
+body.app .mstones .ms{min-width:0;flex:1 1 45%}
+body.app .pgr{grid-template-columns:24px 60px 1fr auto}
+body.app .path{grid-template-columns:repeat(2,minmax(0,1fr))}
+
+/* trade, one step at a time */
+.trbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.trbar h2{font-size:30px!important}
+.tsteps{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px}
+.tsteps span{display:flex;align-items:center;justify-content:center;gap:6px;padding:7px 4px;border-radius:10px;background:var(--panel2);color:var(--mute);font-family:var(--display);font-weight:700;font-size:14px;letter-spacing:.06em;text-transform:uppercase}
+.tsteps b{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--line2);color:var(--text);font-size:12px}
+.tsteps .on{background:var(--amber);color:#1a1200}.tsteps .on b{background:#1a1200;color:var(--amber)}
+.tsteps .done{color:var(--good)}
+.tpls{display:grid;gap:8px}
+.tpl,.tch2{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:10px;align-items:center;width:100%;padding:10px 12px;border-radius:12px;border:1px solid var(--line2);background:var(--panel2);color:var(--text);font:inherit;text-align:left}
+.tpl{cursor:pointer;min-height:58px}
+.tpl:active{border-color:var(--amber)}
+.tpl .stn,.tch2 .stn{display:grid;min-width:0}
+.tpl .stn b,.tch2 .stn b{font-family:var(--display);font-size:18px;text-transform:uppercase;line-height:1.05;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tpl .stn small,.tch2 .stn small{color:var(--mute);font-size:12px}
+.tpst{display:grid;text-align:right;font-weight:700;font-size:14px}
+.tpst small{font-weight:400;font-size:9.5px;color:var(--mute);letter-spacing:.04em}
+.tpl .ovr,.tch2 .ovr{font-size:20px;min-width:38px}
+.tch2{grid-template-columns:auto auto minmax(0,1fr) auto auto;border-color:var(--amber);background:rgba(255,176,32,.08);margin-bottom:8px}
+.tch2 .lb{font-family:var(--display);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--amber);max-width:46px;line-height:1.1}
+.tch2.pos{grid-template-columns:auto 1fr auto}
+.tch2 .tpb{font-family:var(--display);font-size:26px;color:var(--text)}
+.tposg{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:8px}
+.tpo{min-height:72px;border-radius:14px;border:2px solid var(--amber);background:rgba(255,176,32,.1);color:var(--text);font-family:var(--display);font-weight:800;font-size:26px;cursor:pointer}
+.tpo:disabled{opacity:.3;border-color:var(--line2);background:var(--panel2)}
+.tpo:active{background:var(--amber);color:#1a1200}
+body.app .tcards{display:grid;gap:12px}
+.tpst{font-size:12.5px}.tpst small{display:none}
+.tpl .stn b{font-size:17px}
+body.app .awc .trophy{position:absolute;top:8px;right:8px;width:30px;height:30px}
+body.app .awc .al{padding-right:34px;min-height:26px}
+body.app .awc .an{font-size:17px}
+body.app .awc{gap:2px;padding:10px}
+body.app .awc .yours{margin-bottom:2px}
