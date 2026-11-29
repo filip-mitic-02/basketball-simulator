@@ -4,7 +4,11 @@
    Ad unit ids below are Google's public TEST ids. Replace them with the real ones from AdMob before publishing (see docs/ANDROID.md). */
 (function () {
   'use strict';
-  const IDS = { rewarded: 'ca-app-pub-3940256099942544/5224354917', interstitial: 'ca-app-pub-3940256099942544/1033173712' };
+  const TEST = { rewarded: 'ca-app-pub-3940256099942544/5224354917', interstitial: 'ca-app-pub-3940256099942544/1033173712' };
+  const REAL = { rewarded: 'ca-app-pub-3438257413672212/5448463210', interstitial: 'ca-app-pub-3438257413672212/1838063258' };
+  // Flip to true for the release, once AdMob has approved the app. Never tap your own real ads while testing.
+  const LIVE = false;
+  const IDS = LIVE ? REAL : TEST;
   const cap = typeof window !== 'undefined' && window.Capacitor;
   // The page is served from the website, so the native plugin is looked up by name instead of being bundled.
   const AM = cap && cap.registerPlugin && cap.isNativePlatform && cap.isNativePlatform() ? cap.registerPlugin('AdMob') : null;
