@@ -6,6 +6,15 @@
   // The Android app (Capacitor WebView) gets its own phone layout; the website keeps the normal one. ?app=1 previews it in a browser.
   const APP = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) || /[?&]app=1\b/.test(location.search);
   if (APP) document.body.classList.add('app');
+  if (APP && !window.__loaded) {
+    window.__loaded = true;
+    const ld = document.createElement('div'); ld.id = 'appload';
+    ld.innerHTML = '<svg class="alb" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28" fill="#f59e0b"/><g stroke="#1a1100" stroke-width="3" fill="none" stroke-linecap="round"><circle cx="32" cy="32" r="28"/><path d="M4 32h56M32 4v56M12 12c10 8 10 32 0 40M52 12c-10 8-10 32 0 40"/></g></svg><div class="alt">Perfect <b>Season</b></div><div class="alp"><i></i></div>';
+    document.body.appendChild(ld);
+    const t0 = Date.now(), done = () => { const w = Math.max(0, 2400 - (Date.now() - t0)); setTimeout(() => { ld.classList.add('out'); setTimeout(() => ld.remove(), 500); }, w); };
+    if (document.readyState === 'complete') done(); else window.addEventListener('load', done);
+    setTimeout(() => { ld.classList.add('out'); setTimeout(() => ld.remove(), 500); }, 6000);
+  }
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const MIN_POOL = 60;
   const COMPS = {
@@ -842,8 +851,9 @@
   function standingsHtml() {
     const L = S.L, all = S.standAll || L.R.po.conf < 2, st = LG.standings(L).filter(x => all || x.conf === L.conf[0]);
     const tg = L.R.po.conf < 2 ? '' : `<div class="tabs" style="margin-bottom:8px"><button class="chip ${all ? '' : 'on'}" data-a="stand" data-v="0">My conference</button><button class="chip ${all ? 'on' : ''}" data-a="stand" data-v="1">Full league</button></div>`;
-    return tg + `<div class="tw"><table><tr><th>#</th><th>Team</th><th class="r">W</th><th class="r">L</th><th class="r">+/-</th></tr>` +
-      st.map((x, i) => `<tr class="${x.i === 0 ? 'me' : ''}"><td>${i + 1}</td><td>${x.i === 0 ? '<b>' + esc(S.teamName) + '</b>' : esc(x.team.label)}</td><td class="r num">${x.w}</td><td class="r num">${x.l}</td><td class="r num">${x.w + x.l ? (x.diff / (x.w + x.l)).toFixed(1) : '0.0'}</td></tr>`).join('') + '</table></div>';
+    const seeds = L.R.po.seeds || 8, cnt = {};
+    const rows = st.map((x, i) => { const r = (cnt[x.conf] = (cnt[x.conf] || 0) + 1); return `<tr class="${x.i === 0 ? 'me' : ''} ${r <= seeds ? 'inpo' : ''} ${r === seeds ? 'lastpo' : ''}"><td class="num">${i + 1}</td><td>${x.i === 0 ? '<b>' + esc(S.teamName) + '</b>' : esc(x.team.label)}</td><td class="r num">${x.w}</td><td class="r num">${x.l}</td><td class="r num">${x.w + x.l ? (x.diff / (x.w + x.l)).toFixed(1) : '0.0'}</td></tr>`; }).join('');
+    return tg + `<div class="tw"><table class="stand"><tr><th>#</th><th>Team</th><th class="r">W</th><th class="r">L</th><th class="r">+/-</th></tr>` + rows + '</table></div>' + (APP ? `<div class="standlg"><i></i>Playoff spots (top ${seeds}${L.R.po.conf >= 2 ? ' in each conference' : ''})</div>` : '');
   }
   function statsHtml() {
     const L = S.L, P = S.user.players;
@@ -924,7 +934,7 @@
     if (st.open) return `<button data-a="gotrade">${IC.trade}Trade <em>${st.left} left</em></button>`;
     // all trades used but the deadline has not passed: one more can be earned with a rewarded ad
     const L = S.SE.L;
-    return !S.SE.bt && !S.SE.cur && L.phase === 'season' && st.left <= 0 && st.played <= st.lastGame ? `<button data-a="bonustrade">${IC.trade}+1 trade <em>watch an ad</em></button>` : '';
+    return !S.SE.bt && !S.SE.cur && L.phase === 'season' && st.left <= 0 && st.played <= st.lastGame ? (APP ? `<button class="rsp-b ad" data-a="bonustrade">${IC_CAM}<span><b>Watch ad</b><small>get +1 trade</small></span><em>+1</em></button>` : `<button data-a="bonustrade">${IC.trade}+1 trade <em>watch an ad</em></button>`) : '';
   };
   // Trade screen: every player shows his season averages, and each offer shows how it compares with the man going out.
   const TST = [['PTS', 'ppg', 1], ['REB', 'rpg', 1], ['AST', 'apg', 1], ['STL', 'spg', 1], ['BLK', 'bpg', 1], ['FG%', 'fg', 100], ['MIN', 'mpg', 1]];
@@ -1181,7 +1191,7 @@
     return `<div class="nprev" style="${fxStyle(it.id)}">${esc((S.acct && S.acct.name) || 'Coach')}</div>`;
   }
   SCREENS.profile = () => {
-    const p = S.prog; if (!S.acct || !p) return '<div class="panel"><p class="note">Sign in with Google to earn XP and unlock cosmetics.</p>' + (APP ? (window.Ads && Ads.native ? '<button class="btn pri" data-a="nativelogin">Sign in with Google</button>' : '<a class="btn pri" href="/api/auth/login">Sign in with Google</a>') : '<button class="btn" data-a="profback">Back</button>') + '</div>';
+    const p = S.prog; if (!S.acct || !p) return (APP ? '<div class="phead"><h2>Shop</h2></div>' : '') + '<div class="panel' + (APP ? ' shopgate' : '') + '"><p class="note">Sign in with Google to earn XP and unlock cosmetics.</p>' + (APP ? (window.Ads && Ads.native ? '<button class="btn pri" data-a="nativelogin">Sign in with Google</button>' : '<a class="btn pri" href="/api/auth/login">Sign in with Google</a>') : '<button class="btn" data-a="profback">Back</button>') + '</div>';
     const eq = p.equipped || {}, pct = p.max ? 100 : Math.round(100 * p.into / p.span), title = titleOf(eqItem(eq, 'title').id);
     const own = it => it.price === 0 || p.owned.includes(it.id);
     return `<div class="phead"><h2>${APP ? "Shop" : "Profile"}</h2><button class="btn pri" data-a="profback">Back</button></div>
@@ -1201,6 +1211,7 @@
   function stopLive() { if (S.live && S.live.timer) clearTimeout(S.live.timer); if (S.live && S.live.defer) clearTimeout(S.live.defer); if (S.live) { clearInterval(S.live.cint); S.live.cl = null; } }
   function beginGame(G) {
     S.G = G;
+    S.boxT = 0;
     S.live = { timer: null, playing: false, speed: 1, tab: 'rot', sel: null, fed: 0, run: { t: -1, pts: 0 }, alert: '', window: true, winLabel: 'Pre-game', runAlerted: false, foulAlerted: {} };
     S.screen = 'game'; render(); window.scrollTo(0, 0);
   }
@@ -1292,9 +1303,12 @@
         row('Rebounds', a.reb, b.reb, cmp(a.reb, b.reb)) + row('Offensive reb.', a.oreb, b.oreb, cmp(a.oreb, b.oreb)) + row('Assists', a.ast, b.ast, cmp(a.ast, b.ast)) +
         row('Steals', a.stl, b.stl, cmp(a.stl, b.stl)) + row('Blocks', a.blk, b.blk, cmp(a.blk, b.blk)) + row('Turnovers', a.tov, b.tov, cmp(a.tov, b.tov, true)) + row('Fouls', a.pf, b.pf, cmp(a.pf, b.pf, true)) + '</table></div>';
     } else {
-      const box = t => { const Pt = G.teams[t].players, s = G.st[t]; return `<div class="tw"><table><tr><th>${t === side ? esc(S.teamName) : esc(G.teams[t].label)}</th><th class="r">MIN</th><th class="r">PTS</th><th class="r">REB</th><th class="r">AST</th><th class="r">FG</th><th class="r">3P</th><th class="r">FT</th><th class="r">PF</th></tr>` +
-        Pt.map((p, i) => s[i].sec > 0 ? `<tr><td>${esc(p.name)}</td><td class="r num">${Math.round(s[i].sec / 60)}</td><td class="r num">${s[i].pts}</td><td class="r num">${s[i].reb}</td><td class="r num">${s[i].ast}</td><td class="r num">${s[i].fgm}/${s[i].fga}</td><td class="r num">${s[i].tpm}/${s[i].tpa}</td><td class="r num">${s[i].ftm}/${s[i].fta}</td><td class="r num">${s[i].pf}</td></tr>` : '').join('') + '</table></div>'; };
-      body = box(side) + '<div style="height:12px"></div>' + box(opp);
+      const box = t => { const Pt = G.teams[t].players, s = G.st[t]; return `<div class="tw"><table${APP ? ' class="bxt"' : ''}><tr><th>${APP ? 'Player' : t === side ? esc(S.teamName) : esc(G.teams[t].label)}</th><th class="r">MIN</th><th class="r">PTS</th><th class="r">REB</th><th class="r">AST</th><th class="r">FG</th><th class="r">3P</th><th class="r">FT</th><th class="r">PF</th></tr>` +
+        Pt.map((p, i) => s[i].sec > 0 ? `<tr><td>${esc(APP ? p.name.replace(/^(\S)\S*\s+/, '$1. ') : p.name)}</td><td class="r num">${Math.round(s[i].sec / 60)}</td><td class="r num">${s[i].pts}</td><td class="r num">${s[i].reb}</td><td class="r num">${s[i].ast}</td><td class="r num">${s[i].fgm}/${s[i].fga}</td><td class="r num">${s[i].tpm}/${s[i].tpa}</td><td class="r num">${s[i].ftm}/${s[i].fta}</td><td class="r num">${s[i].pf}</td></tr>` : '').join('') + '</table></div>'; };
+      if (APP) {
+        const bt = S.boxT === 1 ? 1 : 0, tn = [esc(S.teamName), esc(G.teams[opp].label)], tt = [side, opp];
+        body = `<div class="bxtabs">${[0, 1].map(k => `<button class="${bt === k ? 'on' : ''}" data-a="boxteam" data-v="${k}"><span>${tn[k]}</span><b class="num">${G.score[tt[k]]}</b></button>`).join('')}</div>` + box(tt[bt]);
+      } else body = box(side) + '<div style="height:12px"></div>' + box(opp);
     }
     if (APP) {
       S.gbody = body;
@@ -1656,6 +1670,7 @@
   };
   function momentSb() {
     const G = S.G, u = G.userSide;
+    if (APP) return `<div class="mo-sb2"><div class="mo-sbn"><span class="me">${esc(S.teamName)}</span><span class="op">${esc(G.teams[1 - u].label)}</span></div><div class="mo-sbs num"><b>${G.score[u]}</b><i>&ndash;</i><b>${G.score[1 - u]}</b></div><div class="mo-sbc">${G.q > 4 ? 'OT' : 'Q' + G.q} &middot; ${mmss(Math.max(0, Math.round(G.clock)))}</div></div>`;
     return `<div class="mo-sb"><span>${G.q > 4 ? 'OT' : 'Q' + G.q} ${mmss(Math.max(0, Math.round(G.clock)))}</span><b class="num">${esc(S.teamName)} ${G.score[u]}</b><span>-</span><b class="num">${G.score[1 - u]} ${esc(G.teams[1 - u].label)}</b></div>`;
   }
   const statCell = (p, st) => { const v = st[3](p); return v == null || isNaN(v) ? '-' : (Math.round(v * 10) / 10).toFixed(1); };
@@ -1751,14 +1766,27 @@
       return `<g class="mk ${x.made ? 'mkm' : 'mkx'}" data-k="${x.t}:${x.p}">` + (x.made ? `<circle cx="${px}" cy="${py}" r="7.5" fill="${c}" stroke="#fff" stroke-width="1.6"/>` : `<path d="M${px - 6} ${py - 6}l12 12m0 -12l-12 12" stroke="${c}" stroke-width="3" fill="none" stroke-linecap="round"/>`) + '</g>';
     }).join('');
     const sum = t => { const a = shots.filter(x => x.t === t), m = a.filter(x => x.made).length; return `${m}/${a.length}`; };
+    if (APP) {
+      const nm = [S.teamName, G.teams[1 - me].label], tt = [me, 1 - me];
+      return `<div class="shc app" id="shotchart" data-team="0"><div class="shcc"><div class="shcv">${courtSvg(true).replace('<g id="scMarks"></g>', `<g id="scMarks">${marks}</g>`)}</div><div class="shclg"><span><svg width="14" height="14"><circle cx="7" cy="7" r="5.5" fill="#9fb2d1" stroke="#fff" stroke-width="1.4"/></svg> Made</span><span><svg width="14" height="14"><path d="M2 2l10 10m0 -10l-10 10" stroke="#9fb2d1" stroke-width="2.4"/></svg> Missed</span></div></div>
+        <div class="bxtabs">${[0, 1].map(k => `<button class="${k ? '' : 'on'}" data-a="scteam" data-v="${k}" style="--c:${col(tt[k])}"><span>${esc(nm[k])}</span><b class="num">${sum(tt[k])}</b></button>`).join('')}</div>
+        <div class="note shnote">Tap a player to see only his shots</div>
+        <div class="shlist"><div class="shl0">${side(me)}</div><div class="shl1">${side(1 - me)}</div></div></div>`;
+    }
     return `<div class="shc" id="shotchart"><div class="shcl">${side(1 - me)}</div><div class="shcc"><div class="shcc-h"><span>${esc(G.teams[1 - me].label)} <b class="num">${sum(1 - me)}</b></span><span class="note">Click a player to see his shots</span><span>${esc(S.teamName)} <b class="num">${sum(me)}</b></span></div><div class="shcv">${courtSvg(true).replace('<g id="scMarks"></g>', `<g id="scMarks">${marks}</g>`)}</div><div class="shclg"><span><svg width="14" height="14"><circle cx="7" cy="7" r="5.5" fill="#9fb2d1" stroke="#fff" stroke-width="1.4"/></svg> Made</span><span><svg width="14" height="14"><path d="M2 2l10 10m0 -10l-10 10" stroke="#9fb2d1" stroke-width="2.4"/></svg> Missed</span></div></div><div class="shcr-side">${side(me)}</div></div>`;
   }
   function gameOverModal() {
     const G = S.G, side = mySide(), us = G.score[side], them = G.score[1 - side], win = us > them;
     const P = G.teams[side].players, st = G.st[side];
     const top = st.map((s, i) => [i, s]).sort((a, b) => b[1].pts - a[1].pts).slice(0, 3);
+    // best player of the whole game, from either team: simple efficiency
+    const eff = s => s.pts + 1.2 * s.reb + 1.5 * s.ast + 2 * s.stl + 2 * s.blk - (s.fga - s.fgm) * 0.7 - (s.fta - s.ftm) * 0.5 - 1.2 * (s.tov || 0);
+    let best = null;
+    [side, 1 - side].forEach(t => G.st[t].forEach((s, i) => { if (s.sec > 0 && (!best || eff(s) > best.e)) best = { t, i, s, e: eff(s) }; }));
+    const bp = best && G.teams[best.t].players[best.i];
+    const star = best ? `<div class="gostar"><div class="gos-l">Player of the game</div><div class="gos-n">${esc(bp.name)}</div><div class="gos-t">${best.t === side ? esc(S.teamName) : esc(G.teams[best.t].label)}</div><div class="gos-s num"><span><b>${best.s.pts}</b>PTS</span><span><b>${best.s.reb}</b>REB</span><span><b>${best.s.ast}</b>AST</span><span><b>${best.s.stl}</b>STL</span><span><b>${best.s.blk}</b>BLK</span></div></div>` : '';
     document.body.insertAdjacentHTML('beforeend', `<div class="modal"><div class="box gov"><div class="govh ${win ? 'w' : 'l'}"><div><div class="govr">${win ? 'Win' : 'Loss'}${G.ot ? ' (OT)' : ''}</div><p class="note">${G.playoff ? 'Playoffs' : 'Regular season'} vs ${esc(G.teams[1 - side].label)}</p></div><div class="govs num"><b>${us}</b><i>-</i><b>${them}</b></div></div>
-      <div class="govt">${top.map(([i, s]) => `<div class="ach"><div><b>${esc(P[i].name)}</b><div class="note">${s.pts} pts, ${s.reb} reb, ${s.ast} ast</div></div></div>`).join('')}</div>
+      ${APP ? star : `<div class="govt">${top.map(([i, s]) => `<div class="ach"><div><b>${esc(P[i].name)}</b><div class="note">${s.pts} pts, ${s.reb} reb, ${s.ast} ast</div></div></div>`).join('')}</div>`}
       <div class="eyebrow" style="margin:16px 0 8px">Shot chart</div>${shotChart(G)}
       <div class="ctrl"><button class="btn pri" data-a="finish">Continue</button></div></div></div>`);
   }
@@ -1841,6 +1869,9 @@
         if (!idToken) throw new Error('no token');
         await api('/api/auth/native', { method: 'POST', body: JSON.stringify({ idToken }) });
         await initAccount();
+        // back to a clean home screen: close every sheet and overlay, whatever page the sign-in started from
+        closeModal(); S.sheet = null;
+        if (S.screen !== 'game' && S.screen !== 'draft') go('menu'); else refreshSheet();
       } catch (e) {
         // The header hint is hidden on phones, so say it in a dialog, with the reason when the plugin gives one.
         const why = String((e && (e.message || e.errorMessage || e.code)) || e || '').slice(0, 300);
@@ -2028,6 +2059,13 @@
     tab(d) { S.live.tab = d.v; renderSide(); },
     xpnext() { const X = S.xp; if (!X) return; X.stage = 2; xpOv(undefined); },
     xpclose() { const el = document.getElementById('xpov'); if (el) el.remove(); xpDone(); },
+    scteam(d) {
+      const root = document.getElementById('shotchart'); if (!root) return;
+      root.dataset.team = d.v; root.dataset.f = ''; root.classList.remove('filt');
+      root.querySelectorAll('.bxtabs button').forEach(b => b.classList.toggle('on', b.dataset.v === d.v));
+      root.querySelectorAll('.shcr').forEach(b => b.classList.remove('on')); root.querySelectorAll('.mk').forEach(m => m.classList.remove('dim'));
+    },
+    boxteam(d) { S.boxT = +d.v; renderSide(); },
     gsheet(d) { S.sheet = 'g_' + d.v; if (d.v !== 'skip') S.live.tab = d.v; refreshSheet(); renderSide(); },
     gskip(d) { S.sheet = null; refreshSheet(); renderSide(); if (d.v === 'q') ACTIONS.skipq(); else ACTIONS.skipg(); },
     pl(d) {
@@ -2061,7 +2099,23 @@
       const f = t => { const el = document.getElementById('saveInfo'); if (el) el.textContent = t; };
       try {
         const cv = shareCanvas(), blob = await new Promise(res => cv.toBlob(res, 'image/png')), file = new File([blob], 'perfect-season.png', { type: 'image/png' });
+        const PL = window.Capacitor && window.Capacitor.Plugins;
+        if (APP && PL && PL.Share && PL.Filesystem) {
+          // native share sheet (needs the Share and Filesystem plugins from the next app build)
+          const b64 = await new Promise(res => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.readAsDataURL(blob); });
+          await PL.Filesystem.writeFile({ path: 'perfect-season.png', data: b64, directory: 'CACHE' });
+          const u = await PL.Filesystem.getUri({ path: 'perfect-season.png', directory: 'CACHE' });
+          await PL.Share.share({ title: 'Perfect Season', text: 'My Perfect Season: ' + S.L.rec[0].w + '-' + S.L.rec[0].l, files: [u.uri], dialogTitle: 'Share your season' });
+          return;
+        }
         if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: 'My Perfect Season: ' + S.L.rec[0].w + '-' + S.L.rec[0].l }); return; }
+        if (APP) {
+          const url = URL.createObjectURL(blob);
+          closeModal();
+          document.body.insertAdjacentHTML('beforeend', `<div class="modal"><div class="box sharebox"><h2>Share card</h2><p class="note">Take a screenshot of this card to share it.</p><img class="shareimg" alt="Share card" src="${url}"><div class="ctrl"><button class="btn pri" data-a="closemodal">Close</button></div></div></div>`);
+          f('');
+          return;
+        }
         const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'perfect-season.png'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); f('Image saved.');
       } catch (e) { if (!e || e.name !== 'AbortError') f('Could not create the image.'); }
     },
@@ -2104,7 +2158,8 @@
   let sdrag = null;
   document.addEventListener('touchstart', e => {
     const sh = e.target.closest && e.target.closest('#sheet .sh');
-    if (!sh || (sh.scrollTop > 0 && !e.target.closest('.shg'))) { sdrag = null; return; }
+    let sc = false; if (sh && !e.target.closest('.shg')) for (let n = e.target; n && n !== sh.parentNode; n = n.parentNode) if (n.scrollTop > 0) { sc = true; break; }
+    if (!sh || sc) { sdrag = null; return; }
     sdrag = { y: e.touches[0].clientY, sh, dy: 0 };
   }, { passive: true });
   document.addEventListener('touchmove', e => {
