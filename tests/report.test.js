@@ -158,8 +158,9 @@ test('trades: three comparable offers, deterministic, verified by the replay, li
   const out = SE.user.players[4];
   offs.forEach(p => { assert.ok(Math.abs(p.ovr - out.ovr) <= 9); assert.ok(!SE.user.players.some(x => x.name === p.name)); });
   assert.ok(C.doTrade(SE, 4, 1)); assert.equal(SE.user.players[4].name, offs[1].name);
-  assert.ok(C.doTrade(SE, 2, 0));
-  assert.equal(C.tradeState(SE).left, 0); assert.equal(C.doTrade(SE, 1, 0), false, 'only two trades a season');
+  assert.equal(C.tradeState(SE).left, 0); assert.equal(C.doTrade(SE, 2, 0), false, 'one free trade a season');
+  assert.ok(C.bonusTrade(SE)); assert.ok(C.doTrade(SE, 2, 0), 'the ad trade works');
+  assert.equal(C.tradeState(SE).left, 0); assert.equal(C.doTrade(SE, 1, 0), false, 'only two trades a season, with the ad');
   assert.equal(new Set(SE.user.players.map(p => p.slot)).size, 5, 'positions stay valid');
   finishSeason(SE);
   const R2 = C.replay(o, JSON.parse(JSON.stringify(SE.log)));

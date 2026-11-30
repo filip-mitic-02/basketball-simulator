@@ -9,11 +9,11 @@
   if (APP && !window.__loaded) {
     window.__loaded = true;
     const ld = document.createElement('div'); ld.id = 'appload';
-    ld.innerHTML = '<svg class="alb" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28" fill="#f59e0b"/><g stroke="#1a1100" stroke-width="3" fill="none" stroke-linecap="round"><circle cx="32" cy="32" r="28"/><path d="M4 32h56M32 4v56M12 12c10 8 10 32 0 40M52 12c-10 8-10 32 0 40"/></g></svg><div class="alt">Perfect <b>Season</b></div><div class="alp"><i></i></div>';
+    ld.innerHTML = '<div class="alm"><div class="alg"></div><div class="alic"><svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="alball" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFC247"/><stop offset="1" stop-color="#F59A0B"/></linearGradient></defs><circle cx="32" cy="32" r="26" fill="url(#alball)"/><g stroke="#0B1220" stroke-width="2.6" fill="none" stroke-linecap="round"><circle cx="32" cy="32" r="26"/><path d="M32 6v52M6 32h52M14 13c8 7 8 31 0 38M50 13c-8 7-8 31 0 38"/></g></svg></div></div><div class="alt">PERFECT <b>SEASON</b></div><div class="als">Coach to 82-0</div><div class="alp"><i></i></div>';
     document.body.appendChild(ld);
-    const t0 = Date.now(), done = () => { const w = Math.max(0, 2400 - (Date.now() - t0)); setTimeout(() => { ld.classList.add('out'); setTimeout(() => ld.remove(), 500); }, w); };
+    const t0 = Date.now(), hide = () => { ld.classList.add('out'); setTimeout(() => ld.remove(), 500); }, done = () => { const w = Math.max(0, 2400 - (Date.now() - t0)); setTimeout(function chk() { if (window.__S && window.__S.screen === 'loading' && Date.now() - t0 < 6000) return setTimeout(chk, 150); hide(); }, w); };
     if (document.readyState === 'complete') done(); else window.addEventListener('load', done);
-    setTimeout(() => { ld.classList.add('out'); setTimeout(() => ld.remove(), 500); }, 6000);
+    setTimeout(hide, 7000);
   }
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const MIN_POOL = 60;
@@ -257,13 +257,22 @@
     } catch (e) { /* guest or no backend */ }
     applyCosmetics(); renderAcct();
     if (loginFailed && !S.acct) { const el = document.getElementById('acct'); if (el) el.insertAdjacentHTML('afterbegin', '<span class="lf">Sign-in failed, try again. </span>'); }
-    await loadProfile();
+    loadProfile(true);                       // cached copy paints at once, fresh data replaces it when it arrives
     if (S.screen === 'menu') render();
   }
-  async function loadProfile() {
-    try { S.board = (await api('/api/leaderboard?comp=' + S.comp)).board || []; } catch (e) { S.board = []; }
-    if (!S.acct) { S.runs = []; return; }
-    try { S.runs = (await api('/api/runs')).runs || []; } catch (e) { S.runs = []; }
+  // Small stale-while-revalidate cache for the leaderboard and the player's own runs, so the menu never waits on the network.
+  const cget = k => { try { return JSON.parse(localStorage.getItem('ps_' + k)) } catch (e) { return null } };
+  const cset = (k, v) => { try { localStorage.setItem('ps_' + k, JSON.stringify(v)) } catch (e) { } };
+  async function loadProfile(bg) {
+    const bk = 'board_' + S.comp, rk = 'runs_' + (S.acct ? S.acct.id : '') + '_' + S.comp;
+    if (bg) { const cb = cget(bk); if (cb) S.board = cb; if (S.acct) { const cr = cget(rk); if (cr) S.runs = cr; } }
+    const job = (async () => {
+      try { S.board = (await api('/api/leaderboard?comp=' + S.comp)).board || []; cset(bk, S.board); } catch (e) { if (!S.board) S.board = []; }
+      if (!S.acct) { S.runs = []; return; }
+      try { S.runs = (await api('/api/runs')).runs || []; cset(rk, S.runs); } catch (e) { if (!S.runs) S.runs = []; }
+    })();
+    if (!bg) return job;
+    job.then(() => { if (S.screen === 'menu' || S.screen === 'ranks' || S.screen === 'profile') render(); });
   }
   // Sends only the decisions made during the season. The server replays them and the result shown afterwards is the server's.
   async function submitRun() {
@@ -366,7 +375,7 @@
 
   // ---------- DRAFT ----------
   function newDraft() {
-    S.D = { round: 0, picks: [], cur: null, phase: 'idle', skips: 2, sel: null, reel: null, scouts: S.hard ? 1 : 0, scoutedId: null };
+    S.D = { round: 0, picks: [], cur: null, phase: 'idle', skips: Core.MAX_SKIPS, sel: null, reel: null, scouts: S.hard ? 1 : 0, scoutedId: null };
     S.revealed = false;
   }
   const newSeed = () => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0]; };
@@ -563,7 +572,7 @@
     const acts = D.phase === 'choose'
       ? `<div class="actions"><button class="btn pri" data-a="confirm" ${D.sel == null ? 'disabled' : ''}>Draft player</button>
          <button class="btn ghost" data-a="respin" ${D.skips <= 0 ? 'disabled' : ''}>Re-spin &middot; ${D.skips} left</button>
-         ${D.skips <= 0 && !D.bonus ? '<button class="btn sm" data-a="bonusspin">+1 re-spin &middot; watch an ad</button>' : ''}
+         ${D.skips <= 0 && (D.bonus || 0) < Core.MAX_BONUS_SPINS ? '<button class="btn sm" data-a="bonusspin">+1 re-spin &middot; watch an ad</button>' : ''}
          ${S.hard ? `<button class="btn sm" data-a="scout" ${(D.scouts <= 0 || D.scoutedId === D.cur.id) ? 'disabled' : ''}>Scout this roll &middot; ${D.scouts} left</button>` : ''}</div>`
       : D.phase === 'idle' ? `<div class="actions"><button class="btn pri" data-a="spin">Spin</button><button class="btn ghost" disabled>Re-spin &middot; ${D.skips} left</button></div>`
         : '<div class="actions"><div class="spinlbl">Spinning<span>.</span><span>.</span><span>.</span></div></div>';
@@ -724,7 +733,7 @@
     const IC_RS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.5-4.2L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14.5 4.2L20 15"/><path d="M20 20v-5h-5"/></svg>';
     const IC_CAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="13" height="12" rx="2.5"/><path d="M15.5 10.5 21.500 7v10l-6-3.500"/></svg>';
     const chips = D.phase === 'choose' ? `<div class="rsp"><button class="rsp-b" data-a="respin" ${D.skips <= 0 ? 'disabled' : ''}>${IC_RS}<span><b>Re-spin</b><small>${D.skips} left</small></span></button>
-      ${D.skips <= 0 && !D.bonus ? `<button class="rsp-b ad" data-a="bonusspin">${IC_CAM}<span><b>Watch ad</b><small>get +1 re-spin</small></span><em>+1</em></button>` : ''}
+      ${D.skips <= 0 && (D.bonus || 0) < Core.MAX_BONUS_SPINS ? `<button class="rsp-b ad" data-a="bonusspin">${IC_CAM}<span><b>Watch ad</b><small>get +1 re-spin (${Core.MAX_BONUS_SPINS - (D.bonus || 0)} left)</small></span><em>+1</em></button>` : ''}
       ${S.hard ? `<button class="rsp-b" data-a="scout" ${(D.scouts <= 0 || D.scoutedId === D.cur.id) ? 'disabled' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.500"/><path d="m16 16 5 5"/></svg><span><b>Scout</b><small>${D.scouts} left</small></span></button>` : ''}</div>` : '';
     let layer = '', bar = '';
     if (placing) {
@@ -852,7 +861,7 @@
     const L = S.L, all = S.standAll || L.R.po.conf < 2, st = LG.standings(L).filter(x => all || x.conf === L.conf[0]);
     const tg = L.R.po.conf < 2 ? '' : `<div class="tabs" style="margin-bottom:8px"><button class="chip ${all ? '' : 'on'}" data-a="stand" data-v="0">My conference</button><button class="chip ${all ? 'on' : ''}" data-a="stand" data-v="1">Full league</button></div>`;
     const seeds = L.R.po.seeds || 8, cnt = {};
-    const rows = st.map((x, i) => { const r = (cnt[x.conf] = (cnt[x.conf] || 0) + 1); return `<tr class="${x.i === 0 ? 'me' : ''} ${r <= seeds ? 'inpo' : ''} ${r === seeds ? 'lastpo' : ''}"><td class="num">${i + 1}</td><td>${x.i === 0 ? '<b>' + esc(S.teamName) + '</b>' : esc(x.team.label)}</td><td class="r num">${x.w}</td><td class="r num">${x.l}</td><td class="r num">${x.w + x.l ? (x.diff / (x.w + x.l)).toFixed(1) : '0.0'}</td></tr>`; }).join('');
+    const rows = st.map((x, i) => { const r = (cnt[x.conf] = (cnt[x.conf] || 0) + 1); return `<tr class="${x.i === 0 ? 'me' : ''} ${r <= seeds ? 'inpo' : ''} ${r === seeds ? 'lastpo' : ''}"><td class="num"><span class="rk">${i + 1}</span></td><td>${x.i === 0 ? '<b>' + esc(S.teamName) + '</b>' : esc(x.team.label)}</td><td class="r num">${x.w}</td><td class="r num">${x.l}</td><td class="r num">${x.w + x.l ? (x.diff / (x.w + x.l)).toFixed(1) : '0.0'}</td></tr>`; }).join('');
     return tg + `<div class="tw"><table class="stand"><tr><th>#</th><th>Team</th><th class="r">W</th><th class="r">L</th><th class="r">+/-</th></tr>` + rows + '</table></div>' + (APP ? `<div class="standlg"><i></i>Playoff spots (top ${seeds}${L.R.po.conf >= 2 ? ' in each conference' : ''})</div>` : '');
   }
   function statsHtml() {
@@ -1899,12 +1908,12 @@
     rk(d) { S.rk = d.v; render(); },
     rules() {
       document.body.insertAdjacentHTML('beforeend', `<div class="modal"><div class="box"><h2>Rules</h2>
-      <p><b>Draft.</b> Ten times, spin a random team and season from your chosen era and take one player from that roster. Every position (PG, SG, SF, PF, C) needs exactly two players. Versatile players can fill more than one position. You get 2 re-spins. Hard mode hides stats and overalls, with one Scout to reveal a full roll.</p>
+      <p><b>Draft.</b> Ten times, spin a random team and season from your chosen era and take one player from that roster. Every position (PG, SG, SF, PF, C) needs exactly two players. Versatile players can fill more than one position. You get 1 free re-spin, and up to 2 more by watching an ad. Hard mode hides stats and overalls, with one Scout to reveal a full roll.</p>
       <p><b>Season.</b> ${RL().games} games against ${RL().teams - 1} strong historical rosters from the same era${S.comp === 'el' ? ' (EuroLeague rules: 40-minute games, five fouls to foul out, one table of 20 clubs)' : ''}. You coach games possession by possession. Play pauses at the end of each quarter and when the opponent goes on a run or your player picks up a fifth foul.</p>
       <p><b>Coaching.</b> Starting five, target minutes, tempo, offense and defense. During a game you can change things at quarter breaks and during timeouts: substitutions, tactics, feeding the ball to a player, doubling a star. Timeouts also restore energy and stop runs. Players tire and foul out.</p>
       <p><b>Moments.</b> When you coach a game step by step, play pauses a few times: a matchup duel in each half, and a coach's call in a close finish, in overtime, after a long scoring drought or when the opponent goes on a big run. A player on a hot streak or in early foul trouble also gets a decision: feed him or spread the ball, sit him or ride the risk. The right read is worth about a point a moment, a guess is worth nothing, and skipping costs nothing. Quick sims have no moments.</p>
       <p><b>Injuries.</b> Now and then one of your players is hurt for one to three games, never more than one at a time. He sits out in quick sims and coached games alike, and the rotation covers for him.</p>
-      <p><b>Trades.</b> Until game 55 you can make up to two trades from the hub: choose a player to give up and pick one of three offers of similar quality from your era. The new player takes the old one's minutes and spot. A trade cannot be undone.</p>
+      <p><b>Trades.</b> Until game 55 you can make one trade from the hub (one more by watching an ad): choose a player to give up and pick one of three offers of similar quality from your era. The new player takes the old one's minutes and spot. A trade cannot be undone.</p>
       <p><b>Playoffs.</b> ${S.comp === 'el' ? 'The top eight of the table play best-of-five quarterfinals, then the Final Four: two single-game semifinals and the final on neutral ground.' : 'Top eight in each conference, best-of-seven series up to the Finals.'}</p>
       <p><b>Progress.</b> Each finished season earns XP and coins. Levels give more coins, and coins buy cosmetics in the shop (court, card frame, title, name color). Cosmetics only change how the game looks. Two optional ads can give one extra re-spin in the draft and one extra trade in a season.</p>
       <p><b>Saving.</b> Results, achievements, XP and coins are saved only when you are signed in with Google. Guests play normally, but nothing is saved. We store your first name and last initial, your Google account ID, your finished seasons and your progress, nothing else.</p>
@@ -1940,12 +1949,12 @@
     spin() { doSpin(false); },
     respin() { doSpin(true); },
     async bonusspin() {
-      const D = S.D; if (D.phase !== 'choose' || D.skips > 0 || D.bonus || D.busy) return;
+      const D = S.D; if (D.phase !== 'choose' || D.skips > 0 || (D.bonus || 0) >= Core.MAX_BONUS_SPINS || D.busy) return;
       D.busy = true;
       try {
         if (!(await Ads.rewarded('You get one extra re-spin when this ends.'))) { D.busy = false; return; }
         if (D.id) { const r = await api('/api/draft', { method: 'POST', body: JSON.stringify({ op: 'bonus', id: D.id }) }); D.skips = Core.MAX_SKIPS + (r.bonus || 0) - r.skips; D.bonus = r.bonus || 1; }
-        else { D.skips++; D.bonus = 1; }
+        else { D.skips++; D.bonus = (D.bonus || 0) + 1; }
       } catch (e) { D.err = 'Could not add the bonus re-spin. Try again.'; }
       D.busy = false; render();
     },

@@ -83,17 +83,21 @@ test('shop: buy needs coins, cannot buy twice, equip needs ownership, free items
   assert.equal(store.users.get(U).coins, 100);
 });
 
-test('bonus re-spin: only after the normal ones are used, only once, and the server enforces the extra limit', async () => {
+test('bonus re-spin: only after the free one is used, at most twice, and the server enforces the limits', async () => {
   const { opBonus } = await import('../lib/draftlogic.js');
   const store = memStore(), { id } = await opStart(store, U, { hard: false, from: 1990, to: 2012, ver: sim.version });
   await opSpin(store, U, { id });
-  await rejects(opBonus(store, U, { id }), 409);                       // re-spins left
-  await opSpin(store, U, { id }, true); await opSpin(store, U, { id }, true);
-  await rejects(opSpin(store, U, { id }, true), 409);                  // normal limit reached
-  const v = await opBonus(store, U, { id }); assert.equal(v.bonus, 1);
-  await opSpin(store, U, { id }, true);                                // the extra one works
+  await rejects(opBonus(store, U, { id }), 409);                       // free re-spin left
+  await opSpin(store, U, { id }, true);
+  await rejects(opSpin(store, U, { id }, true), 409);                  // free limit reached
+  let v = await opBonus(store, U, { id }); assert.equal(v.bonus, 1);
+  await rejects(opBonus(store, U, { id }), 409);                       // the first ad re-spin is not used yet
+  await opSpin(store, U, { id }, true);
   await rejects(opSpin(store, U, { id }, true), 409);
-  await rejects(opBonus(store, U, { id }), 409);                       // once per draft
+  v = await opBonus(store, U, { id }); assert.equal(v.bonus, 2);
+  await opSpin(store, U, { id }, true);
+  await rejects(opSpin(store, U, { id }, true), 409);
+  await rejects(opBonus(store, U, { id }), 409);                       // two per draft
 });
 test('bonus trade is a logged decision: one extra trade, replayed by the server, a second one is refused', () => {
   const pool = C.poolOf(sim.teams, 1990, 2012), picks = []; let s = 5; const rnd = n => (s = (s * 1103515245 + 12345) % 2147483648) % n;

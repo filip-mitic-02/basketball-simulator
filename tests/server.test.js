@@ -51,8 +51,7 @@ test('draft: rolls are idempotent, re-spins are limited, picks are validated ser
   const a = await opSpin(store, U, { id }), b = await opSpin(store, U, { id });
   assert.equal(a.team, b.team, 'asking again must not re-roll');
   await opSpin(store, U, { id }, true);
-  await opSpin(store, U, { id }, true);
-  await rejects(opSpin(store, U, { id }, true), 409);                              // only two re-spins
+  await rejects(opSpin(store, U, { id }, true), 409);                              // only one free re-spin
   const cur = (await opState(store, U, { id })).team, t = sim.byId.get(cur);
   await rejects(opPick(store, U, { id, i: 99, pos: null }), 400);                  // not on that roster
   await rejects(opPick(store, U, { id, i: 0, pos: 'XX' }), 400);                   // not a position

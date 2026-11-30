@@ -9,8 +9,8 @@
 
   // Bump whenever engine.js, league.js, core.js or data.json change in a way that can alter a result.
   // tests/sim-lock.test.js fails if the files change without a bump.
-  const VERSION = 'sim-2026-11-28.4';
-  const DRAFT_ROUNDS = 10, MAX_SKIPS = 2, MIN_Y = 1950, MAX_Y = 2026, MIN_POOL = 60;
+  const VERSION = 'sim-2026-12-01.1';
+  const DRAFT_ROUNDS = 10, MAX_SKIPS = 1, MAX_BONUS_SPINS = 2, MIN_Y = 1950, MAX_Y = 2026, MIN_POOL = 60;
   const PLAN_AUTO = ['auto', 'forced', 'manual'];
 
   // ---------- data ----------
@@ -161,7 +161,7 @@
   // ---------- trades ----------
   // Before the deadline you may swap one player for one of three offers of similar quality. Offers are a pure function of the season seed,
   // the number of trades already made and the player you give, so the server regenerates the same three and checks the pick.
-  const TRADE = { max: 2, lastGame: 55, win: [4, 6, 9], offers: 3, minMpg: 18 };
+  const TRADE = { max: 1, lastGame: 55, win: [4, 6, 9], offers: 3, minMpg: 18 };
   function tradeState(SE) {
     const L = SE.L, used = L.trades.length, max = TRADE.max + (SE.bt ? 1 : 0);
     const last = Math.round(TRADE.lastGame * L.R.games / 82);
@@ -480,7 +480,7 @@
   }
 
   return {
-    VERSION, DRAFT_ROUNDS, MAX_SKIPS, MIN_Y, MAX_Y, MIN_POOL, Invalid,
+    VERSION, DRAFT_ROUNDS, MAX_SKIPS, MAX_BONUS_SPINS, MIN_Y, MAX_Y, MIN_POOL, Invalid,
     prepData, mkTeams, poolOf, validEra, fitPositions, pickable, rollTeam, makePick,
     origElig, rearrange, fixPicks, createSeason, tradeState, bonusTrade, tradeOffers, tradePositions, tradeLocks, doTrade, TRADE, validPlan, planOf, syncPlan, answerMoment, skipMoment, MO, STATS, offenseFit, quick, quickPo, startPlayoffs, beginLive, step, lineup, timeout, feed, double, finishLive,
     replay, resultLabel, calcScore, achievements, summarize, poWins, poLosses
