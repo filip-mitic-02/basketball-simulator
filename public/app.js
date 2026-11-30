@@ -288,6 +288,8 @@
   }
 
   // ---------- screens ----------
+  const IC_RS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.5-4.2L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14.5 4.2L20 15"/><path d="M20 20v-5h-5"/></svg>';
+  const IC_CAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="13" height="12" rx="2.5"/><path d="M15.5 10.5 21.500 7v10l-6-3.500"/></svg>';
   const SCREENS = {}, AFTER = {};
   SCREENS.loading = () => '<div class="loading">Loading player database…</div>';
 
@@ -730,10 +732,8 @@
     const placing = !!(sp && D.placing), t = D.phase === 'choose' ? D.cur : D.reel;
     const reel = `<div class="reelbox ${D.phase === 'spinning' ? 'spin' : ''} ${D.landed ? 'land' : ''}" id="reelbox" style="${t ? clubStyle(t.tm) : ''}"><div id="reelC">${t ? crest(t.tm, 54) : ''}</div><div class="t"><small>Team</small><div class="v" id="reelT">${t ? esc(t.name) : 'Spin to start'}</div></div><div class="y led num" id="reelY">${t ? t.season : '----'}</div></div>`;
     const dots = '<div class="dots" aria-label="Pick ' + Math.min(D.round + 1, 10) + ' of 10">' + Array.from({ length: 10 }, (_, k) => `<i class="${k < D.round ? 'd' : k === D.round ? 'c' : ''}"></i>`).join('') + '</div>';
-    const IC_RS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.5-4.2L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14.5 4.2L20 15"/><path d="M20 20v-5h-5"/></svg>';
-    const IC_CAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="13" height="12" rx="2.5"/><path d="M15.5 10.5 21.500 7v10l-6-3.500"/></svg>';
     const chips = D.phase === 'choose' ? `<div class="rsp"><button class="rsp-b" data-a="respin" ${D.skips <= 0 ? 'disabled' : ''}>${IC_RS}<span><b>Re-spin</b><small>${D.skips} left</small></span></button>
-      ${D.skips <= 0 && (D.bonus || 0) < Core.MAX_BONUS_SPINS ? `<button class="rsp-b ad" data-a="bonusspin">${IC_CAM}<span><b>Watch ad</b><small>get +1 re-spin (${Core.MAX_BONUS_SPINS - (D.bonus || 0)} left)</small></span><em>+1</em></button>` : ''}
+      ${D.skips <= 0 && (D.bonus || 0) < Core.MAX_BONUS_SPINS ? `<button class="rsp-b ad" data-a="bonusspin">${IC_CAM}<span><b>Watch ad</b><small>+1 re-spin</small></span></button>` : ''}
       ${S.hard ? `<button class="rsp-b" data-a="scout" ${(D.scouts <= 0 || D.scoutedId === D.cur.id) ? 'disabled' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.500"/><path d="m16 16 5 5"/></svg><span><b>Scout</b><small>${D.scouts} left</small></span></button>` : ''}</div>` : '';
     let layer = '', bar = '';
     if (placing) {
@@ -943,7 +943,7 @@
     if (st.open) return `<button data-a="gotrade">${IC.trade}Trade <em>${st.left} left</em></button>`;
     // all trades used but the deadline has not passed: one more can be earned with a rewarded ad
     const L = S.SE.L;
-    return !S.SE.bt && !S.SE.cur && L.phase === 'season' && st.left <= 0 && st.played <= st.lastGame ? (APP ? `<button class="rsp-b ad" data-a="bonustrade">${IC_CAM}<span><b>Watch ad</b><small>get +1 trade</small></span><em>+1</em></button>` : `<button data-a="bonustrade">${IC.trade}+1 trade <em>watch an ad</em></button>`) : '';
+    return !S.SE.bt && !S.SE.cur && L.phase === 'season' && st.left <= 0 && st.played <= st.lastGame ? (APP ? `<button class="rsp-b ad" data-a="bonustrade">${IC_CAM}<span><b>Watch ad</b><small>+1 trade</small></span></button>` : `<button data-a="bonustrade">${IC.trade}+1 trade <em>watch an ad</em></button>`) : '';
   };
   // Trade screen: every player shows his season averages, and each offer shows how it compares with the man going out.
   const TST = [['PTS', 'ppg', 1], ['REB', 'rpg', 1], ['AST', 'apg', 1], ['STL', 'spg', 1], ['BLK', 'bpg', 1], ['FG%', 'fg', 100], ['MIN', 'mpg', 1]];
@@ -1955,7 +1955,7 @@
         if (!(await Ads.rewarded('You get one extra re-spin when this ends.'))) { D.busy = false; return; }
         if (D.id) { const r = await api('/api/draft', { method: 'POST', body: JSON.stringify({ op: 'bonus', id: D.id }) }); D.skips = Core.MAX_SKIPS + (r.bonus || 0) - r.skips; D.bonus = r.bonus || 1; }
         else { D.skips++; D.bonus = (D.bonus || 0) + 1; }
-      } catch (e) { D.err = 'Could not add the bonus re-spin. Try again.'; }
+      } catch (e) { D.err = 'Could not add the bonus re-spin' + (e && e.status ? ' (' + e.status + (e.code ? ' ' + e.code : '') + ')' : '') + '. Try again.'; }
       D.busy = false; render();
     },
     async bonustrade() {
@@ -2215,5 +2215,5 @@
     Report.setCore(Core, E);
     setPool(); S.screen = 'menu'; render(); initAccount();
   }).catch(err => { app.innerHTML = '<div class="loading">Could not load data: ' + esc(err.message) + '</div>'; });
-  window.__S = S; window.__dp = dp; window.__xpov = xpOv;
+  window.__S = S; window.__dp = dp; window.__xpov = xpOv; window.__render = render;
 })();

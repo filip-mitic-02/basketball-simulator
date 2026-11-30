@@ -59,8 +59,10 @@
         let earned = false;
         const h = await AM.addListener('onRewardedVideoAdReward', () => { earned = true; });
         rReady = false;
-        try { await AM.showRewardVideoAd(); } finally { if (h && h.remove) h.remove(); preloadR(); }
-        return earned;
+        let res = null;
+        try { res = await AM.showRewardVideoAd(); } finally { await new Promise(r => setTimeout(r, 250)); if (h && h.remove) h.remove(); setTimeout(preloadR, 600); }
+        // The plugin can report the reward through the event, through the resolved value, or both, and the order is not guaranteed.
+        return earned || !!(res && (res.amount != null || res.type != null));
       } catch (e) { preloadR(); return false; }
     },
     // Shown at most once per finished season, never during play. Failure to show is silent.
