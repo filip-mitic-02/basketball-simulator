@@ -657,7 +657,7 @@
         : `<div class="shn"><span>Guest</span><small>Results and progress are not saved.</small></div>`;
       const login = S.acct ? '' : (window.Ads && Ads.native ? '<button class="btn pri" data-a="nativelogin">Sign in with Google</button>' : '<a class="btn pri" href="/api/auth/login">Sign in with Google</a>');
       return `${SHG}<div class="shh"><h2>Account</h2></div>${head}
-        <div class="shl">${login}<button class="btn" data-a="acctrules">Rules</button><a class="btn" href="/privacy" target="_blank" rel="noopener">Privacy policy</a>
+        <div class="shl">${login}<button class="btn" data-a="acctrules">Rules</button><a class="btn" href="/privacy"${APP?'':' target="_blank" rel="noopener"'}>Privacy policy</a>
         ${S.acct ? '<button class="btn" data-a="acctlogout">Sign out</button><button class="btn danger" data-a="acctdel">Delete my account and data</button>' : ''}</div>`;
     }
     return '';
@@ -1918,7 +1918,7 @@
       <p><b>Playoffs.</b> ${S.comp === 'el' ? 'The top eight of the table play best-of-five quarterfinals, then the Final Four: two single-game semifinals and the final on neutral ground.' : 'Top eight in each conference, best-of-seven series up to the Finals.'}</p>
       <p><b>Progress.</b> Each finished season earns XP and coins. Levels give more coins, and coins buy cosmetics in the shop (court, card frame, title, name color). Cosmetics only change how the game looks. Two optional ads can give one extra re-spin in the draft and one extra trade in a season.</p>
       <p><b>Saving.</b> Results, achievements, XP and coins are saved only when you are signed in with Google. Guests play normally, but nothing is saved. We store your first name and last initial, your Google account ID, your finished seasons and your progress, nothing else.</p>
-      <div class="rulesacts"><button class="btn sm" data-a="delacct">Delete my account and data</button><a href="/privacy" target="_blank" rel="noopener">Privacy policy</a></div>
+      <div class="rulesacts"><button class="btn sm" data-a="delacct">Delete my account and data</button><a href="/privacy"${APP?'':' target="_blank" rel="noopener"'}>Privacy policy</a></div>
       <div class="ctrl"><button class="btn pri" data-a="closemodal">Close</button></div></div></div>`);
     },
     closemodal() { closeModal(); },
