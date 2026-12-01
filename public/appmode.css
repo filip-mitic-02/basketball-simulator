@@ -419,15 +419,15 @@ body.app .mo-card h3{white-space:normal;display:-webkit-box;-webkit-line-clamp:2
 
 /* ---- update50 ---- */
 /* matchup / call scoreboard: names on top, framed score below */
-body.app .mo-sb2{margin:6px 0 12px;padding:10px;border-radius:12px;background:var(--ink2);border:1px solid var(--line2);display:grid;gap:8px;text-align:center}
-body.app .mo-sbn{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
-body.app .mo-sbn span{font-family:var(--display);font-weight:700;font-size:15px;letter-spacing:.03em;text-transform:uppercase;line-height:1.1;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
-body.app .mo-sbn .me{color:var(--amber)}
-body.app .mo-sbn .op{color:var(--text)}
-body.app .mo-sbs{display:flex;align-items:center;justify-content:center;gap:14px;margin:0 auto;padding:4px 22px;border:2px solid var(--line2);border-radius:12px;background:rgba(0,0,0,.25);font-family:var(--display)}
-body.app .mo-sbs b{font-size:34px;line-height:1.1;min-width:44px}
-body.app .mo-sbs i{font-style:normal;font-size:26px;color:var(--mute)}
-body.app .mo-sbc{font-size:12px;letter-spacing:.1em;color:var(--mute);font-family:var(--display);text-transform:uppercase}
+.mo-sb2{margin:6px 0 12px;padding:10px;border-radius:12px;background:var(--ink2);border:1px solid var(--line2);display:grid;gap:8px;text-align:center}
+.mo-sbn{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.mo-sbn span{font-family:var(--display);font-weight:700;font-size:15px;letter-spacing:.03em;text-transform:uppercase;line-height:1.1;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+.mo-sbn .me{color:var(--amber)}
+.mo-sbn .op{color:var(--text)}
+.mo-sbs{display:flex;align-items:center;justify-content:center;gap:14px;margin:0 auto;padding:4px 22px;border:2px solid var(--line2);border-radius:12px;background:rgba(0,0,0,.25);font-family:var(--display)}
+.mo-sbs b{font-size:34px;line-height:1.1;min-width:44px}
+.mo-sbs i{font-style:normal;font-size:26px;color:var(--mute)}
+.mo-sbc{font-size:12px;letter-spacing:.1em;color:var(--mute);font-family:var(--display);text-transform:uppercase}
 
 /* box score / shot chart team switch */
 .bxtabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
@@ -435,15 +435,15 @@ body.app .mo-sbc{font-size:12px;letter-spacing:.1em;color:var(--mute);font-famil
 .bxtabs button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .bxtabs button b{flex:none;color:var(--text);font-size:18px}
 .bxtabs button.on{border-color:var(--amber);background:rgba(255,176,32,.12);color:var(--text)}
-body.app .shc.app{display:block}
-body.app .shc.app .shct{display:none}
-body.app .shc.app .shcc{margin-bottom:10px}
-body.app .shc.app .shlist .shl1,body.app .shc.app[data-team="1"] .shlist .shl0{display:none}
-body.app .shc.app[data-team="1"] .shlist .shl1{display:block}
-body.app .shc.app .shnote{text-align:center;margin:0 0 8px;font-size:12.5px}
-body.app .shc.app .shcs{gap:6px}
-body.app .shc.app .shcr{padding:8px 11px}
-body.app .shc.app .shcr b{font-size:14.5px}
+.shc.app{display:block}
+.shc.app .shct{display:none}
+.shc.app .shcc{margin-bottom:10px}
+.shc.app .shlist .shl1,.shc.app[data-team="1"] .shlist .shl0{display:none}
+.shc.app[data-team="1"] .shlist .shl1{display:block}
+.shc.app .shnote{text-align:center;margin:0 0 8px;font-size:12.5px}
+.shc.app .shcs{gap:6px}
+.shc.app .shcr{padding:8px 11px}
+.shc.app .shcr b{font-size:14.5px}
 
 /* player of the game */
 .gostar{margin-top:12px;padding:14px;border-radius:14px;border:2px solid var(--amber);background:linear-gradient(120deg,rgba(255,176,32,.16),rgba(255,106,26,.06));text-align:center}
@@ -464,19 +464,19 @@ body.app .awp em{flex:0 1 38%;min-width:0;overflow:hidden;text-overflow:ellipsis
 body.app .awp .pill{flex:none}
 
 /* standings: playoff spots */
-body.app table.stand{border-collapse:separate;border-spacing:0;width:100%}
+table.stand{border-collapse:separate;border-spacing:0;width:100%}
 body.app table.stand th{position:sticky;top:-14px;background:var(--panel);z-index:1}
-body.app table.stand td:first-child,body.app table.stand th:first-child{text-align:center;width:38px;padding-left:4px;padding-right:4px}
-body.app table.stand td:first-child{font-weight:700;color:var(--mute)}
-body.app table.stand tr.inpo td{background:rgba(255,255,255,.035)}
-body.app table.stand tr.inpo td:first-child{color:var(--text)}
-body.app table.stand tr.inpo td:first-child span,body.app table.stand .rk{display:inline-grid;place-items:center;min-width:26px;height:26px;border-radius:8px}
-body.app table.stand tr.inpo .rk{background:rgba(60,200,120,.18);color:#6fe3a3;box-shadow:inset 0 0 0 1px rgba(60,200,120,.45)}
-body.app table.stand tr.lastpo td{border-bottom:1px solid rgba(60,200,120,.45)}
-body.app table.stand tr.me td{background:rgba(255,176,32,.16)}
-body.app table.stand tr.me .rk{background:var(--amber);color:#1a1100;box-shadow:none}
-body.app .standlg{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:12.5px;color:var(--mute)}
-body.app .standlg i{width:18px;height:18px;border-radius:6px;background:rgba(60,200,120,.18);box-shadow:inset 0 0 0 1px rgba(60,200,120,.45)}
+table.stand td:first-child,table.stand th:first-child{text-align:center;width:38px;padding-left:4px;padding-right:4px}
+table.stand td:first-child{font-weight:700;color:var(--mute)}
+table.stand tr.inpo td{background:rgba(255,255,255,.035)}
+table.stand tr.inpo td:first-child{color:var(--text)}
+table.stand tr.inpo td:first-child span,table.stand .rk{display:inline-grid;place-items:center;min-width:26px;height:26px;border-radius:8px}
+table.stand tr.inpo .rk{background:rgba(60,200,120,.18);color:#6fe3a3;box-shadow:inset 0 0 0 1px rgba(60,200,120,.45)}
+table.stand tr.lastpo td{border-bottom:1px solid rgba(60,200,120,.45)}
+table.stand tr.me td{background:rgba(255,176,32,.16)}
+table.stand tr.me .rk{background:var(--amber);color:#1a1100;box-shadow:none}
+.standlg{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:12.5px;color:var(--mute)}
+.standlg i{width:18px;height:18px;border-radius:6px;background:rgba(60,200,120,.18);box-shadow:inset 0 0 0 1px rgba(60,200,120,.45)}
 
 /* app loader */
 #appload{position:fixed;inset:0;z-index:200;background:radial-gradient(ellipse at 50% 40%,#15233f 0%,#0e1830 50%,#0B1220 85%);display:flex;flex-direction:column;align-items:center;justify-content:center;transition:opacity .5s}
@@ -531,13 +531,13 @@ body.app .segb.one .rsp-b svg{width:24px;height:24px}
 body[data-frame] .strow,body[data-frame] .rrow,body[data-frame] .tpl,body[data-frame] .pk .pkr,body[data-frame] .pk button{border-color:var(--frm)}
 
 /* draft: the entry animations play once, never again on re-render */
-body.app .reelbox.land{animation:none}
-body.app .reelbox.land.fx{animation:land .55s cubic-bezier(.2,1.5,.4,1)}
+.reelbox.land{animation:none}
+.reelbox.land.fx{animation:land .55s cubic-bezier(.2,1.5,.4,1)}
 /* shot chart rows: name left, PTS/REB/AST right, full line when selected */
-body.app .shc.app .shcr{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 10px}
-body.app .shc.app .shcr .shq{display:flex;gap:12px;color:var(--text);font-size:15px;text-align:right}
-body.app .shc.app .shcr u{text-decoration:none;display:grid;justify-items:center;line-height:1.1;font-weight:700}
-body.app .shc.app .shcr u i{font-style:normal;font-size:9.5px;letter-spacing:.08em;color:var(--mute);font-weight:600}
-body.app .shc.app .shcr .shdt{display:none;grid-column:1/-1;grid-template-columns:repeat(4,1fr);gap:8px 4px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line2);color:var(--text);font-size:15px}
-body.app .shc.app .shcr.on .shdt{display:grid}
-body.app .shc.app .shcr.on{background:rgba(255,255,255,.08)}
+.shc.app .shcr{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 10px}
+.shc.app .shcr .shq{display:flex;gap:12px;color:var(--text);font-size:15px;text-align:right}
+.shc.app .shcr u{text-decoration:none;display:grid;justify-items:center;line-height:1.1;font-weight:700}
+.shc.app .shcr u i{font-style:normal;font-size:9.5px;letter-spacing:.08em;color:var(--mute);font-weight:600}
+.shc.app .shcr .shdt{display:none;grid-column:1/-1;grid-template-columns:repeat(4,1fr);gap:8px 4px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line2);color:var(--text);font-size:15px}
+.shc.app .shcr.on .shdt{display:grid}
+.shc.app .shcr.on{background:rgba(255,255,255,.08)}

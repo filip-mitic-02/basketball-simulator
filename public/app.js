@@ -862,7 +862,7 @@
     const tg = L.R.po.conf < 2 ? '' : `<div class="tabs" style="margin-bottom:8px"><button class="chip ${all ? '' : 'on'}" data-a="stand" data-v="0">My conference</button><button class="chip ${all ? 'on' : ''}" data-a="stand" data-v="1">Full league</button></div>`;
     const seeds = L.R.po.seeds || 8, cnt = {};
     const rows = st.map((x, i) => { const r = (cnt[x.conf] = (cnt[x.conf] || 0) + 1); return `<tr class="${x.i === 0 ? 'me' : ''} ${r <= seeds ? 'inpo' : ''} ${r === seeds ? 'lastpo' : ''}"><td class="num"><span class="rk">${i + 1}</span></td><td>${x.i === 0 ? '<b>' + esc(S.teamName) + '</b>' : esc(x.team.label)}</td><td class="r num">${x.w}</td><td class="r num">${x.l}</td><td class="r num">${x.w + x.l ? (x.diff / (x.w + x.l)).toFixed(1) : '0.0'}</td></tr>`; }).join('');
-    return tg + `<div class="tw"><table class="stand"><tr><th>#</th><th>Team</th><th class="r">W</th><th class="r">L</th><th class="r">+/-</th></tr>` + rows + '</table></div>' + (APP ? `<div class="standlg"><i></i>Playoff spots (top ${seeds}${L.R.po.conf >= 2 ? ' in each conference' : ''})</div>` : '');
+    return tg + `<div class="tw"><table class="stand"><tr><th>#</th><th>Team</th><th class="r">W</th><th class="r">L</th><th class="r">+/-</th></tr>` + rows + '</table></div>' + `<div class="standlg"><i></i>Playoff spots (top ${seeds}${L.R.po.conf >= 2 ? ' in each conference' : ''})</div>`;
   }
   function statsHtml() {
     const L = S.L, P = S.user.players;
@@ -1681,8 +1681,7 @@
   };
   function momentSb() {
     const G = S.G, u = G.userSide;
-    if (APP) return `<div class="mo-sb2"><div class="mo-sbn"><span class="me">${esc(S.teamName)}</span><span class="op">${esc(G.teams[1 - u].label)}</span></div><div class="mo-sbs num"><b>${G.score[u]}</b><i>&ndash;</i><b>${G.score[1 - u]}</b></div><div class="mo-sbc">${G.q > 4 ? 'OT' : 'Q' + G.q} &middot; ${mmss(Math.max(0, Math.round(G.clock)))}</div></div>`;
-    return `<div class="mo-sb"><span>${G.q > 4 ? 'OT' : 'Q' + G.q} ${mmss(Math.max(0, Math.round(G.clock)))}</span><b class="num">${esc(S.teamName)} ${G.score[u]}</b><span>-</span><b class="num">${G.score[1 - u]} ${esc(G.teams[1 - u].label)}</b></div>`;
+    return `<div class="mo-sb2"><div class="mo-sbn"><span class="me">${esc(S.teamName)}</span><span class="op">${esc(G.teams[1 - u].label)}</span></div><div class="mo-sbs num"><b>${G.score[u]}</b><i>&ndash;</i><b>${G.score[1 - u]}</b></div><div class="mo-sbc">${G.q > 4 ? 'OT' : 'Q' + G.q} &middot; ${mmss(Math.max(0, Math.round(G.clock)))}</div></div>`;
   }
   const statCell = (p, st) => { const v = st[3](p); return v == null || isNaN(v) ? '-' : (Math.round(v * 10) / 10).toFixed(1); };
   function duelHtml(pd, done) {
@@ -1770,15 +1769,14 @@
       const P = G.teams[t].players, st = G.st[t];
       const rows = P.map((p, i) => ({ p, i, s: st[i] })).filter(r => r.s.sec > 0 || r.s.fga > 0).sort((a, b) => b.s.pts - a.s.pts);
       return `<div class="shcs"><div class="shct" style="--c:${col(t)}"><i></i>${t === me ? esc(S.teamName) : esc(G.teams[t].label)}</div>` +
-        rows.map(r => APP ? `<button class="shcr" data-a="scp" data-v="${t}:${r.i}" style="--c:${col(t)}"><b>${esc(sn(r.p.name))}</b><span class="shq num"><u><i>PTS</i>${r.s.pts}</u><u><i>REB</i>${r.s.reb}</u><u><i>AST</i>${r.s.ast}</u></span><span class="shdt num">${[['MIN', Math.round(r.s.sec / 60)], ['FG', r.s.fgm + '/' + r.s.fga], ['3P', r.s.tpm + '/' + r.s.tpa], ['FT', r.s.ftm + '/' + r.s.fta], ['STL', r.s.stl], ['BLK', r.s.blk], ['TOV', r.s.tov || 0], ['PF', r.s.pf || 0]].map(([k, v]) => `<u><i>${k}</i>${v}</u>`).join('')}</span></button>`
-          : `<button class="shcr" data-a="scp" data-v="${t}:${r.i}" style="--c:${col(t)}"><b>${esc(sn(r.p.name))}</b><span class="num">${r.s.pts} pts</span><em class="num">${r.s.fgm}/${r.s.fga}${r.s.tpa ? ' &middot; 3P ' + r.s.tpm + '/' + r.s.tpa : ''}</em></button>`).join('') + '</div>';
+        rows.map(r => `<button class="shcr" data-a="scp" data-v="${t}:${r.i}" style="--c:${col(t)}"><b>${esc(sn(r.p.name))}</b><span class="shq num"><u><i>PTS</i>${r.s.pts}</u><u><i>REB</i>${r.s.reb}</u><u><i>AST</i>${r.s.ast}</u></span><span class="shdt num">${[['MIN', Math.round(r.s.sec / 60)], ['FG', r.s.fgm + '/' + r.s.fga], ['3P', r.s.tpm + '/' + r.s.tpa], ['FT', r.s.ftm + '/' + r.s.fta], ['STL', r.s.stl], ['BLK', r.s.blk], ['TOV', r.s.tov || 0], ['PF', r.s.pf || 0]].map(([k, v]) => `<u><i>${k}</i>${v}</u>`).join('')}</span></button>`).join('') + '</div>';
     };
     const marks = shots.map(x => {
       const c = col(x.t), px = Math.round(x.xy[0]), py = Math.round(x.xy[1]);
       return `<g class="mk ${x.made ? 'mkm' : 'mkx'}" data-k="${x.t}:${x.p}">` + (x.made ? `<circle cx="${px}" cy="${py}" r="7.5" fill="${c}" stroke="#fff" stroke-width="1.6"/>` : `<path d="M${px - 6} ${py - 6}l12 12m0 -12l-12 12" stroke="${c}" stroke-width="3" fill="none" stroke-linecap="round"/>`) + '</g>';
     }).join('');
     const sum = t => { const a = shots.filter(x => x.t === t), m = a.filter(x => x.made).length; return `${m}/${a.length}`; };
-    if (APP) {
+    {
       const nm = [S.teamName, G.teams[1 - me].label], tt = [me, 1 - me];
       return `<div class="shc app" id="shotchart" data-team="0"><div class="shcc"><div class="shcv">${courtSvg(true).replace('<g id="scMarks"></g>', `<g id="scMarks">${marks}</g>`)}</div><div class="shclg"><span><svg width="14" height="14"><circle cx="7" cy="7" r="5.5" fill="#9fb2d1" stroke="#fff" stroke-width="1.4"/></svg> Made</span><span><svg width="14" height="14"><path d="M2 2l10 10m0 -10l-10 10" stroke="#9fb2d1" stroke-width="2.4"/></svg> Missed</span></div></div>
         <div class="bxtabs">${[0, 1].map(k => `<button class="${k ? '' : 'on'}" data-a="scteam" data-v="${k}" style="--c:${col(tt[k])}"><span>${esc(nm[k])}</span><b class="num">${sum(tt[k])}</b></button>`).join('')}</div>
@@ -1798,7 +1796,7 @@
     const bp = best && G.teams[best.t].players[best.i];
     const star = best ? `<div class="gostar"><div class="gos-l">Player of the game</div><div class="gos-n">${esc(sn(bp.name))}</div><div class="gos-t">${best.t === side ? esc(S.teamName) : esc(G.teams[best.t].label)}</div><div class="gos-s num"><span><b>${best.s.pts}</b>PTS</span><span><b>${best.s.reb}</b>REB</span><span><b>${best.s.ast}</b>AST</span><span><b>${best.s.stl}</b>STL</span><span><b>${best.s.blk}</b>BLK</span></div></div>` : '';
     document.body.insertAdjacentHTML('beforeend', `<div class="modal"><div class="box gov"><div class="govh ${win ? 'w' : 'l'}"><div><div class="govr">${win ? 'Win' : 'Loss'}${G.ot ? ' (OT)' : ''}</div><p class="note">${G.playoff ? 'Playoffs' : 'Regular season'} vs ${esc(G.teams[1 - side].label)}</p></div><div class="govs num"><b>${us}</b><i>-</i><b>${them}</b></div></div>
-      ${APP ? star : `<div class="govt">${top.map(([i, s]) => `<div class="ach"><div><b>${esc(sn(P[i].name))}</b><div class="note">${s.pts} pts, ${s.reb} reb, ${s.ast} ast</div></div></div>`).join('')}</div>`}
+      ${star || `<div class="govt">${top.map(([i, s]) => `<div class="ach"><div><b>${esc(sn(P[i].name))}</b><div class="note">${s.pts} pts, ${s.reb} reb, ${s.ast} ast</div></div></div>`).join('')}</div>`}
       <div class="eyebrow" style="margin:16px 0 8px">Shot chart</div>${shotChart(G)}
       <div class="ctrl"><button class="btn pri" data-a="finish">Continue</button></div></div></div>`);
   }
