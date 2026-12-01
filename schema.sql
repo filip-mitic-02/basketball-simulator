@@ -81,7 +81,9 @@ create table if not exists user_items (
   primary key (user_id, item)
 );
 
--- One bonus re-spin per draft, earned by watching a rewarded ad (the client asks, the server counts it).
-alter table drafts add column if not exists bonus smallint not null default 0 check (bonus between 0 and 1);
+-- Up to two bonus re-spins per draft, earned by watching rewarded ads (the client asks, the server counts them).
+alter table drafts add column if not exists bonus smallint not null default 0;
+alter table drafts drop constraint if exists drafts_bonus_check;
+alter table drafts add constraint drafts_bonus_check check (bonus between 0 and 2);
 alter table drafts drop constraint if exists drafts_skips_check;
 alter table drafts add constraint drafts_skips_check check (skips between 0 and 3);
