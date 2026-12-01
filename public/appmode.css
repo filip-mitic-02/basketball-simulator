@@ -543,4 +543,4 @@ body[data-frame] .strow,body[data-frame] .rrow,body[data-frame] .tpl,body[data-f
 .shc.app .shcr.on{background:rgba(255,255,255,.08)}
 
 .pvbox{max-height:84vh;display:flex;flex-direction:column;text-align:left}.pvbox .pvb{overflow-y:auto;-webkit-overflow-scrolling:touch;font-size:14px;line-height:1.55;padding-right:4px}.pvbox .pvb h1{font-size:22px;margin:0 0 8px}.pvbox .pvb h2{font-size:16px;margin:18px 0 4px;color:var(--amber)}.pvbox .pvb p{margin:0 0 8px}.pvbox .ctrl{margin-top:12px}
-html.apppre,html.apppre body{background:#0B1220}html.apppre body::before{content:"";position:fixed;inset:0;z-index:199;background:radial-gradient(ellipse at 50% 40%,#15233f 0%,#0e1830 50%,#0B1220 85%)}
+.rulesacts .plink{background:none;border:0;padding:0;color:var(--amber);font:inherit;text-decoration:underline;cursor:pointer}
