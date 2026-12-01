@@ -11,7 +11,7 @@
     const ld = document.createElement('div'); ld.id = 'appload';
     ld.innerHTML = '<div class="alm"><svg class="alr" viewBox="0 0 140 140" aria-hidden="true"><circle cx="70" cy="70" r="64" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="3"/><circle class="alarc" cx="70" cy="70" r="64" fill="none" stroke="url(#alg)" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="120 300"/><defs><linearGradient id="alg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFB020"/><stop offset="1" stop-color="#FF6A1A"/></linearGradient></defs></svg><svg class="alb" viewBox="0 0 64 64" aria-hidden="true"><defs><radialGradient id="alball" cx=".4" cy=".35" r=".8"><stop offset="0" stop-color="#FFD36B"/><stop offset=".55" stop-color="#FFA81C"/><stop offset="1" stop-color="#F2790A"/></radialGradient></defs><circle cx="32" cy="32" r="27" fill="url(#alball)"/><g stroke="#0B1220" stroke-width="2.4" fill="none" stroke-linecap="round"><circle cx="32" cy="32" r="27"/><path d="M32 5v54M5 32h54M14 12c8 7 8 33 0 40M50 12c-8 7-8 33 0 40"/></g></svg></div><div class="alt"><span>PERFECT <b>SEASON</b></span></div>';
     document.body.appendChild(ld);
-    const t0 = Date.now(), hide = () => { ld.classList.add('out'); setTimeout(() => ld.remove(), 500); }, done = () => { const w = Math.max(0, 2400 - (Date.now() - t0)); setTimeout(function chk() { if (window.__S && window.__S.screen === 'loading' && Date.now() - t0 < 6000) return setTimeout(chk, 150); hide(); }, w); };
+    const t0 = Date.now(), hide = () => { ld.classList.add('out'); setTimeout(() => { ld.remove(); document.documentElement.classList.remove('apppre'); }, 500); }, done = () => { const w = Math.max(0, 2400 - (Date.now() - t0)); setTimeout(function chk() { if (window.__S && window.__S.screen === 'loading' && Date.now() - t0 < 6000) return setTimeout(chk, 150); hide(); }, w); };
     if (document.readyState === 'complete') done(); else window.addEventListener('load', done);
     setTimeout(hide, 7000);
   }
@@ -657,7 +657,7 @@
         : `<div class="shn"><span>Guest</span><small>Results and progress are not saved.</small></div>`;
       const login = S.acct ? '' : (window.Ads && Ads.native ? '<button class="btn pri" data-a="nativelogin">Sign in with Google</button>' : '<a class="btn pri" href="/api/auth/login">Sign in with Google</a>');
       return `${SHG}<div class="shh"><h2>Account</h2></div>${head}
-        <div class="shl">${login}<button class="btn" data-a="acctrules">Rules</button><a class="btn" href="/privacy"${APP?'':' target="_blank" rel="noopener"'}>Privacy policy</a>
+        <div class="shl">${login}<button class="btn" data-a="acctrules">Rules</button>${APP?'<button class="btn" data-a="privacy">Privacy policy</button>':'<a class="btn" href="/privacy" target="_blank" rel="noopener">Privacy policy</a>'}
         ${S.acct ? '<button class="btn" data-a="acctlogout">Sign out</button><button class="btn danger" data-a="acctdel">Delete my account and data</button>' : ''}</div>`;
     }
     return '';
@@ -1918,10 +1918,23 @@
       <p><b>Playoffs.</b> ${S.comp === 'el' ? 'The top eight of the table play best-of-five quarterfinals, then the Final Four: two single-game semifinals and the final on neutral ground.' : 'Top eight in each conference, best-of-seven series up to the Finals.'}</p>
       <p><b>Progress.</b> Each finished season earns XP and coins. Levels give more coins, and coins buy cosmetics in the shop (court, card frame, title, name color). Cosmetics only change how the game looks. Two optional ads can give one extra re-spin in the draft and one extra trade in a season.</p>
       <p><b>Saving.</b> Results, achievements, XP and coins are saved only when you are signed in with Google. Guests play normally, but nothing is saved. We store your first name and last initial, your Google account ID, your finished seasons and your progress, nothing else.</p>
-      <div class="rulesacts"><button class="btn sm" data-a="delacct">Delete my account and data</button><a href="/privacy"${APP?'':' target="_blank" rel="noopener"'}>Privacy policy</a></div>
+      <div class="rulesacts"><button class="btn sm" data-a="delacct">Delete my account and data</button>${APP?'<button class="btn sm" data-a="privacy">Privacy policy</button>':'<a href="/privacy" target="_blank" rel="noopener">Privacy policy</a>'}</div>
       <div class="ctrl"><button class="btn pri" data-a="closemodal">Close</button></div></div></div>`);
     },
     closemodal() { closeModal(); },
+    async privacy() {
+      if (document.querySelector('.modal')) closeModal();
+      document.body.insertAdjacentHTML('beforeend', '<div class="modal"><div class="box pvbox"><div class="pvb"><p class="note">Loading...</p></div><div class="ctrl"><button class="btn pri" data-a="closemodal">Close</button></div></div></div>');
+      let h = '<p class="note">Could not load the privacy policy. Check your connection and try again.</p>';
+      try {
+        const r = await fetch('/privacy.html', { cache: 'no-cache' });
+        if (r.ok) {
+          const m = (await r.text()).match(/<main>([\s\S]*?)<\/main>/i);
+          if (m) h = m[1].replace(/<a class="back"[\s\S]*?<\/a>/i, '');
+        }
+      } catch (e) { }
+      const el = document.querySelector('.pvb'); if (el) el.innerHTML = h;
+    },
     preset(d) { S.from = +d.f; S.to = +d.t; setPool(); updateRangeUI(); const a = document.getElementById('rf'), b = document.getElementById('rt'); if (a) { a.value = S.from; b.value = S.to; } },
     async comp(d) {
       if (S.comp === d.v || S.starting) return;
