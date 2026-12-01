@@ -398,7 +398,7 @@
       if (S.D !== D || D.phase !== 'spinning') return;
       n++; D.reel = S.pool[rnd(S.pool.length)]; updateReels();
       if (final && n >= 16) {
-        D.cur = final; D.reel = final; D.phase = 'choose'; D.landed = true; render();
+        D.cur = final; D.reel = final; D.phase = 'choose'; D.landed = true; D.fx = true; render(); D.fx = false;
         setTimeout(() => { D.landed = false; const el = document.getElementById('reelbox'); if (el) el.classList.remove('land'); }, 900);
       } else setTimeout(tick, Math.min(60 + n * 8, 150));
     };
@@ -570,7 +570,7 @@
     const D = S.D;
     D.rep = Report.analyze(D.picks, S.pool, poolKey());
     const t = D.phase === 'choose' ? D.cur : D.reel;
-    const reel = `<div class="reelbox ${D.phase === 'spinning' ? 'spin' : ''} ${D.landed ? 'land' : ''}" id="reelbox" style="${t ? clubStyle(t.tm) : ''}"><div id="reelC">${t ? crest(t.tm, 54) : ''}</div><div class="t"><small>Team</small><div class="v" id="reelT">${t ? esc(t.name) : 'Spin to start'}</div></div><div class="y led num" id="reelY">${t ? t.season : '----'}</div></div>`;
+    const reel = `<div class="reelbox ${D.phase === 'spinning' ? 'spin' : ''} ${D.landed ? 'land' : ''} ${D.fx ? 'fx' : ''}" id="reelbox" style="${t ? clubStyle(t.tm) : ''}"><div id="reelC">${t ? crest(t.tm, 54) : ''}</div><div class="t"><small>Team</small><div class="v" id="reelT">${t ? esc(t.name) : 'Spin to start'}</div></div><div class="y led num" id="reelY">${t ? t.season : '----'}</div></div>`;
     const acts = D.phase === 'choose'
       ? `<div class="actions"><button class="btn pri" data-a="confirm" ${D.sel == null ? 'disabled' : ''}>Draft player</button>
          <button class="btn ghost" data-a="respin" ${D.skips <= 0 ? 'disabled' : ''}>Re-spin &middot; ${D.skips} left</button>
@@ -730,7 +730,7 @@
     D.rep = Report.analyze(D.picks, S.pool, poolKey());
     const sp = D.phase === 'choose' && D.sel != null ? D.cur.players[D.sel] : null, vis = statsVisible();
     const placing = !!(sp && D.placing), t = D.phase === 'choose' ? D.cur : D.reel;
-    const reel = `<div class="reelbox ${D.phase === 'spinning' ? 'spin' : ''} ${D.landed ? 'land' : ''}" id="reelbox" style="${t ? clubStyle(t.tm) : ''}"><div id="reelC">${t ? crest(t.tm, 54) : ''}</div><div class="t"><small>Team</small><div class="v" id="reelT">${t ? esc(t.name) : 'Spin to start'}</div></div><div class="y led num" id="reelY">${t ? t.season : '----'}</div></div>`;
+    const reel = `<div class="reelbox ${D.phase === 'spinning' ? 'spin' : ''} ${D.landed ? 'land' : ''} ${D.fx ? 'fx' : ''}" id="reelbox" style="${t ? clubStyle(t.tm) : ''}"><div id="reelC">${t ? crest(t.tm, 54) : ''}</div><div class="t"><small>Team</small><div class="v" id="reelT">${t ? esc(t.name) : 'Spin to start'}</div></div><div class="y led num" id="reelY">${t ? t.season : '----'}</div></div>`;
     const dots = '<div class="dots" aria-label="Pick ' + Math.min(D.round + 1, 10) + ' of 10">' + Array.from({ length: 10 }, (_, k) => `<i class="${k < D.round ? 'd' : k === D.round ? 'c' : ''}"></i>`).join('') + '</div>';
     const chips = D.phase === 'choose' ? `<div class="rsp"><button class="rsp-b" data-a="respin" ${D.skips <= 0 ? 'disabled' : ''}>${IC_RS}<span><b>Re-spin</b><small>${D.skips} left</small></span></button>
       ${D.skips <= 0 && (D.bonus || 0) < Core.MAX_BONUS_SPINS ? `<button class="rsp-b ad" data-a="bonusspin">${IC_CAM}<span><b>Watch ad</b><small>+1 re-spin</small></span></button>` : ''}
@@ -743,7 +743,7 @@
       const foot = D.phase !== 'choose' ? '' : sp
         ? `<div class="lyr-f"><div class="dbi"><div class="dbn">${esc(shortName(sp.name))}${vis ? ` <span class="ovr ${ovrCls(dp(sp))}">${dp(sp)}</span>` : ''}</div><span class="dbh">Fits: ${fitPositions(sp).join(', ')}</span></div><button class="btn pri" data-a="startplace">Draft</button></div>`
         : '<div class="lyr-f"><span class="dbh">Tap a player to select him</span></div>';
-      layer = `<div class="lyr ${min ? 'min' : ''} ${D.landed ? 'up' : ''}" id="lyr">
+      layer = `<div class="lyr ${min ? 'min' : ''} ${D.fx ? 'up' : ''}" id="lyr">
         <button class="lyr-h" ${ch ? 'data-a="lyrtoggle"' : 'disabled'} aria-label="${min ? 'Show players' : 'Hide players'}"><i class="chev"></i>${min ? `<span class="lyr-t">${esc(D.cur.season + ' ' + D.cur.name)}</span>` : ''}</button>
         <div class="lyr-b">${reel}${chips}${ch ? `<div class="lyr-list"><div class="plist">${D.cur.players.map((p, i) => playerRow(p, i)).join('')}</div></div>` : '<div class="lyr-list"></div>'}${foot}</div></div>`;
     } else bar = `<div class="dbar"><div class="dbi"><span class="dbh">Pick ${Math.min(D.round + 1, 10)} of 10: spin for a team and season</span></div><button class="btn pri" data-a="spin">Spin</button></div>`;
@@ -930,14 +930,14 @@
       if (s === 'Conference Finals MVP') { const c = (P.confs || []).find(x => x.mvp && x.mvp.isUser); return nm(c && c.mvp); }
       return '';
     };
-    return `<div class="tcase"><div class="eyebrow">Trophy case</div><div class="tc-row">${mine.map(s => { const i = s.indexOf(': '), ic = icon(s), w = i > 0 ? s.slice(i + 2) : who(s); return `<div class="tc">${trophy(ic[0], ic[1], 76)}<div class="tcn">${esc(i > 0 ? s.slice(0, i) : s)}</div>${w ? `<div class="tcp">${esc(w)}</div>` : ''}</div>`; }).join('')}</div></div>`;
+    return `<div class="tcase"><div class="eyebrow">Trophy case</div><div class="tc-row">${mine.map(s => { const i = s.indexOf(': '), ic = icon(s), w = i > 0 ? sn(s.slice(i + 2)) : who(s); return `<div class="tc">${trophy(ic[0], ic[1], 76)}<div class="tcn">${esc(i > 0 ? s.slice(0, i) : s)}</div>${w ? `<div class="tcp">${esc(w)}</div>` : ''}</div>`; }).join('')}</div></div>`;
   }
   const injOf = i => (S.L && S.L.inj && S.L.inj.i === i ? S.L.inj.g : 0);
   const IC_INJ = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></svg>';
   const injBar = () => {
     const L = S.L; if (!L || !L.inj) return '';
     const p = S.user.players[L.inj.i], g = L.inj.g;
-    return `<div class="injbar"><i>${IC_INJ}</i><div><b>Injury report: ${esc(p.name)} is out</b><span>Misses the next ${g === 1 ? 'game' : g + ' games'}. The assistant coach plays the rest of your rotation; you can change the lineup in Tactics.</span></div></div>`;
+    return `<div class="injbar"><i>${IC_INJ}</i><div><b>Injury report: ${esc(sn(p.name))} is out</b><span>Misses the next ${g === 1 ? 'game' : g + ' games'}. The assistant coach plays the rest of your rotation; you can change the lineup in Tactics.</span></div></div>`;
   };
   const tradeAdOk = () => { const st = Core.tradeState(S.SE), L = S.SE.L; return !st.open && !S.SE.bt && !S.SE.cur && L.phase === 'season' && st.left <= 0 && st.played <= st.lastGame; };
   const tradeBtn = () => {
@@ -1770,7 +1770,8 @@
       const P = G.teams[t].players, st = G.st[t];
       const rows = P.map((p, i) => ({ p, i, s: st[i] })).filter(r => r.s.sec > 0 || r.s.fga > 0).sort((a, b) => b.s.pts - a.s.pts);
       return `<div class="shcs"><div class="shct" style="--c:${col(t)}"><i></i>${t === me ? esc(S.teamName) : esc(G.teams[t].label)}</div>` +
-        rows.map(r => `<button class="shcr" data-a="scp" data-v="${t}:${r.i}" style="--c:${col(t)}"><b>${esc(sn(r.p.name))}</b><span class="num">${r.s.pts} pts</span><em class="num">${r.s.fgm}/${r.s.fga}${r.s.tpa ? ' &middot; 3P ' + r.s.tpm + '/' + r.s.tpa : ''}</em></button>`).join('') + '</div>';
+        rows.map(r => APP ? `<button class="shcr" data-a="scp" data-v="${t}:${r.i}" style="--c:${col(t)}"><b>${esc(sn(r.p.name))}</b><span class="shq num"><u><i>PTS</i>${r.s.pts}</u><u><i>REB</i>${r.s.reb}</u><u><i>AST</i>${r.s.ast}</u></span><span class="shdt num">${[['MIN', Math.round(r.s.sec / 60)], ['FG', r.s.fgm + '/' + r.s.fga], ['3P', r.s.tpm + '/' + r.s.tpa], ['FT', r.s.ftm + '/' + r.s.fta], ['STL', r.s.stl], ['BLK', r.s.blk], ['TOV', r.s.tov || 0], ['PF', r.s.pf || 0]].map(([k, v]) => `<u><i>${k}</i>${v}</u>`).join('')}</span></button>`
+          : `<button class="shcr" data-a="scp" data-v="${t}:${r.i}" style="--c:${col(t)}"><b>${esc(sn(r.p.name))}</b><span class="num">${r.s.pts} pts</span><em class="num">${r.s.fgm}/${r.s.fga}${r.s.tpa ? ' &middot; 3P ' + r.s.tpm + '/' + r.s.tpa : ''}</em></button>`).join('') + '</div>';
     };
     const marks = shots.map(x => {
       const c = col(x.t), px = Math.round(x.xy[0]), py = Math.round(x.xy[1]);
@@ -1781,7 +1782,7 @@
       const nm = [S.teamName, G.teams[1 - me].label], tt = [me, 1 - me];
       return `<div class="shc app" id="shotchart" data-team="0"><div class="shcc"><div class="shcv">${courtSvg(true).replace('<g id="scMarks"></g>', `<g id="scMarks">${marks}</g>`)}</div><div class="shclg"><span><svg width="14" height="14"><circle cx="7" cy="7" r="5.5" fill="#9fb2d1" stroke="#fff" stroke-width="1.4"/></svg> Made</span><span><svg width="14" height="14"><path d="M2 2l10 10m0 -10l-10 10" stroke="#9fb2d1" stroke-width="2.4"/></svg> Missed</span></div></div>
         <div class="bxtabs">${[0, 1].map(k => `<button class="${k ? '' : 'on'}" data-a="scteam" data-v="${k}" style="--c:${col(tt[k])}"><span>${esc(nm[k])}</span><b class="num">${sum(tt[k])}</b></button>`).join('')}</div>
-        <div class="note shnote">Tap a player to see only his shots</div>
+        <div class="note shnote">Tap a player to see his shots and full stats</div>
         <div class="shlist"><div class="shl0">${side(me)}</div><div class="shl1">${side(1 - me)}</div></div></div>`;
     }
     return `<div class="shc" id="shotchart"><div class="shcl">${side(1 - me)}</div><div class="shcc"><div class="shcc-h"><span>${esc(G.teams[1 - me].label)} <b class="num">${sum(1 - me)}</b></span><span class="note">Click a player to see his shots</span><span>${esc(S.teamName)} <b class="num">${sum(me)}</b></span></div><div class="shcv">${courtSvg(true).replace('<g id="scMarks"></g>', `<g id="scMarks">${marks}</g>`)}</div><div class="shclg"><span><svg width="14" height="14"><circle cx="7" cy="7" r="5.5" fill="#9fb2d1" stroke="#fff" stroke-width="1.4"/></svg> Made</span><span><svg width="14" height="14"><path d="M2 2l10 10m0 -10l-10 10" stroke="#9fb2d1" stroke-width="2.4"/></svg> Missed</span></div></div><div class="shcr-side">${side(me)}</div></div>`;

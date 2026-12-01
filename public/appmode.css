@@ -529,3 +529,15 @@ body.app .segb.one .rsp-b svg{width:24px;height:24px}
 @keyframes alwipe{to{clip-path:inset(0 0 0 0)}}
 /* card frame from the shop shows on the draft and lineup rows too */
 body[data-frame] .strow,body[data-frame] .rrow,body[data-frame] .tpl,body[data-frame] .pk .pkr,body[data-frame] .pk button{border-color:var(--frm)}
+
+/* draft: the entry animations play once, never again on re-render */
+body.app .reelbox.land{animation:none}
+body.app .reelbox.land.fx{animation:land .55s cubic-bezier(.2,1.5,.4,1)}
+/* shot chart rows: name left, PTS/REB/AST right, full line when selected */
+body.app .shc.app .shcr{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 10px}
+body.app .shc.app .shcr .shq{display:flex;gap:12px;color:var(--text);font-size:15px;text-align:right}
+body.app .shc.app .shcr u{text-decoration:none;display:grid;justify-items:center;line-height:1.1;font-weight:700}
+body.app .shc.app .shcr u i{font-style:normal;font-size:9.5px;letter-spacing:.08em;color:var(--mute);font-weight:600}
+body.app .shc.app .shcr .shdt{display:none;grid-column:1/-1;grid-template-columns:repeat(4,1fr);gap:8px 4px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line2);color:var(--text);font-size:15px}
+body.app .shc.app .shcr.on .shdt{display:grid}
+body.app .shc.app .shcr.on{background:rgba(255,255,255,.08)}
