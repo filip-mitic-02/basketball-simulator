@@ -487,7 +487,7 @@ body.app .standlg i{width:18px;height:18px;border-radius:6px;background:rgba(60,
 #appload .alb{width:96px;height:96px;filter:drop-shadow(0 6px 14px rgba(255,140,20,.4))}
 #appload .alt{margin-top:38px;font-family:'Barlow Condensed',var(--display),sans-serif;font-weight:700;font-size:28px;letter-spacing:.16em;color:#f4f7ff;padding-left:.16em;white-space:nowrap;text-align:center;animation:alup .7s .25s cubic-bezier(.2,.8,.2,1) both}
 #appload .alt b{color:var(--amber);font-weight:700}
-#appload .als{margin-top:6px;font-family:'Barlow Condensed',var(--display),sans-serif;font-weight:500;font-size:13px;letter-spacing:.3em;color:#8ea0c4;text-transform:uppercase;padding-left:.3em;white-space:nowrap;animation:alup .7s .4s cubic-bezier(.2,.8,.2,1) both}
+#appload .als{display:none;margin-top:6px;font-family:'Barlow Condensed',var(--display),sans-serif;font-weight:500;font-size:13px;letter-spacing:.3em;color:#8ea0c4;text-transform:uppercase;padding-left:.3em;white-space:nowrap;animation:alup .7s .4s cubic-bezier(.2,.8,.2,1) both}
 @keyframes alin{from{opacity:0;transform:scale(.85)}to{opacity:1;transform:none}}
 @keyframes alup{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes albreath{0%,100%{opacity:.5;transform:scale(.92)}50%{opacity:1;transform:scale(1.08)}}
@@ -522,3 +522,10 @@ body.app .segb.one .rsp-b{flex:1 1 auto;width:100%;justify-content:center;border
 body.app .segb.one .rsp-b b{font-size:18px}
 body.app .segb.one .rsp-b small{font-size:13px}
 body.app .segb.one .rsp-b svg{width:24px;height:24px}
+
+/* wordmark reveals from left to right */
+#appload .alt{animation:none;opacity:1}
+#appload .alt span{display:inline-block;clip-path:inset(0 100% 0 0);animation:alwipe 1.1s .5s cubic-bezier(.65,0,.25,1) forwards}
+@keyframes alwipe{to{clip-path:inset(0 0 0 0)}}
+/* card frame from the shop shows on the draft and lineup rows too */
+body[data-frame] .strow,body[data-frame] .rrow,body[data-frame] .tpl,body[data-frame] .pk .pkr,body[data-frame] .pk button{border-color:var(--frm)}
