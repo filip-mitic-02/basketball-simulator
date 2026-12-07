@@ -619,7 +619,7 @@
     const pos0 = bench ? '' : `style="left:${SPOT[pos][0]}%;top:${SPOT[pos][1]}%"`;
     const lab = (pl, who) => `<span class="pp"><span class="pl">${pl}</span>${who && vis ? `<span class="ovr ${ovrCls(dp(who))}">${dp(who)}</span>` : ''}</span>`;
     if (p) {
-      const fa = st === 'mv' ? `data-a="mvcancel" title="Click again to cancel"` : st === 'swap' ? `data-a="mvswap" data-i="${pi}" title="Swap positions"` : st === 'movable' || st === 'other' ? `data-a="mvsel" data-i="${pi}" title="Click to move him to another position"` : 'disabled';
+      const fa = st === 'mv' ? `data-a="mvcancel" title="Click again to cancel"` : st === 'swap' ? `data-a="mvswap" data-i="${pi}" title="Swap positions"` : st === 'movable' || st === 'other' ? `data-a="mvsel" data-i="${pi}" title="Click to move him to another position"` : st === 'elig' ? `data-a="mvwhy" data-i="${pi}"` : 'disabled';
       const dg = S.screen === 'draft' && S.D && S.D.phase !== 'spinning' && !(S.D.placing) ? `data-drag="dc:${pi}" data-drop="dc:${pi}"` : '';
       return `<button class="spot filled ${tag} ${st}" ${pos0} ${fa} ${dg} aria-label="${esc(p.name)} at ${pos}">${avatar(p.name, p.fromTm, sz, vis ? dp(p) : null, p.pos, p.fromSeason)}<span class="nm">${esc(shortName(p.name))}</span>${lab(pos, p)}</button>`;
     }
@@ -656,7 +656,7 @@
       Core.fixPicks(P, arr); D.dirty = true;
       D.slot[a] = sb; if (b != null) D.slot[b] = sa;
     }
-    normSlots(D); D.arranged = true; D.mv = null; render(); return true;
+    normSlots(D); D.arranged = true; D.mv = null; D.mvMsg = null; render(); return true;
   }
   // Each position has two spots, [court, bench]; either may be empty. D.slot[i] keeps where pick i stands (picks without one fill in draft order).
   function courtOrder(D, as) {
@@ -699,11 +699,13 @@
         if (p) {
           if (pi === D.mv) return spotHtml(pos, p, 'mv', null, k === 1, pi);
           if (pos === moverPos || (mvT.includes(pos) && Core.origElig(p).includes(moverPos) && Core.rearrange(P, D.mv, pos, pi))) { nT++; return spotHtml(pos, p, 'swap', null, k === 1, pi); }
+          // a position he can play, but this player cannot take his place: lit, and a tap says why
+          if (mvT.includes(pos)) return spotHtml(pos, p, 'elig', null, k === 1, pi);
           return spotHtml(pos, p, 'other', null, k === 1, pi);
         }
         const free = pos === moverPos || (mvT.includes(pos) && Core.rearrange(P, D.mv, pos));
         if (free) nT++;
-        return spotHtml(pos, null, free ? 'mvok' : 'lock', null, k === 1);
+        return spotHtml(pos, null, free ? 'mvok' : mvT.includes(pos) ? 'eligx' : 'lock', null, k === 1);
       }
       const st = stOf(pos, k);
       const target = sp && fp.includes(pos) && !p;   // any empty spot, court or bench, at a position he can play
@@ -714,7 +716,7 @@
     const avg = P.length && vis ? (P.reduce((a, p) => a + dp(p), 0) / P.length).toFixed(1) : '--';
     const courtH = E.POS.map(pos => cell(pos, 0)).join(''), benchH = E.POS.map(pos => `<div class="bslot"><div class="bl">${pos}</div>${cell(pos, 1)}</div>`).join('');
     const tap = APP ? 'Tap' : 'Click', canMove = !sp && !mover && P.length > 0 && D.phase !== 'spinning';
-    const hint = mover ? (nT ? `Moving <b>${esc(mover.name)}</b> (now ${moverPos}). ${tap} a glowing spot to move him there, or a glowing player to swap places. ${tap} him again to cancel.`
+    const hint = mover && D.mvMsg ? D.mvMsg : mover ? (nT ? `Moving <b>${esc(mover.name)}</b> (now ${moverPos}). ${tap} a glowing spot to move him there, or a glowing player to swap places. ${tap} him again to cancel.`
       : `<b>${esc(mover.name)}</b> (now ${moverPos}) has no other open spot right now. ${tap} him again to cancel.`) :
       canMove && APP ? `${tap} a player to move him to another open spot or swap him with a teammate. You can also drag him.` : sp ? `<b>${esc(sp.name)}</b> can play ${fp.length ? fp.map(x => `<b>${x}</b>`).join(', ') : 'nowhere (no open spot)'}. ${APP ? 'Tap' : 'Click'} a lit spot to choose where he goes.` : 'Draft two players at every position. Versatile players can fill more than one spot, so you cannot stack five centers.';
     return `<div class="panel courtp"><div class="eyebrow">Your team &middot; ${P.length}/10</div>
@@ -737,7 +739,7 @@
       : D.phase === 'idle' ? `<div class="actions"><button class="btn pri" data-a="spin">Spin</button><button class="btn ghost" disabled>Re-spin &middot; ${D.skips} left</button></div>`
         : '<div class="actions"><div class="spinlbl">Spinning<span>.</span><span>.</span><span>.</span></div></div>';
     let cards = '';
-    if (D.phase === 'choose') cards = `<div class="eyebrow">${D.cur.season} ${esc(D.cur.name)} &middot; choose one player</div><div class="cards">${D.cur.players.map((p, i) => playerCard(p, i)).join('')}</div>`;
+    if (D.phase === 'choose') cards = `<div class="eyebrow">${D.cur.season} ${esc(D.cur.name)} &middot; choose one player</div><div class="cards">${rosterOrder(D).map(i => playerCard(D.cur.players[i], i)).join('')}</div>`;
     else if (D.phase === 'idle') cards = '<p class="note">Spin to get a random team and season, then pick one player from that roster.</p>';
     return `<div class="row" style="justify-content:space-between;margin-bottom:12px"><h2 style="font-size:36px">Draft &middot; pick ${Math.min(D.round + 1, 10)} of 10</h2>
       <div class="row"><span class="pill">${S.hard ? 'Hard' : 'Normal'}</span><span class="pill">${eraLabel()}</span></div></div>
@@ -890,9 +892,23 @@
       <span class="ovr ${vis ? ovrCls(dp(p)) : 'tq'}">${vis ? dp(p) : '??'}</span>${more}</button>`;
   }
   // Players you can draft come first; those whose positions are already full (or who are on your roster) are listed after a short explanation.
+  // Normal mode lists the best players first. Hard mode shuffles the roster (the data order would give the best player away), and keeps
+  // that order for as long as the same roll is on screen.
+  function rosterOrder(D) {
+    const P = D.cur.players, ix = P.map((_, i) => i);
+    if (!S.hard) return ix.sort((a, b) => dp(P[b]) - dp(P[a]) || a - b);
+    const key = D.cur.id + '|' + D.round + '|' + (D.id || '') + '|' + (D.skips || 0);
+    if (D.ordKey !== key) {
+      let h = 2166136261; for (let k = 0; k < key.length; k++) { h ^= key.charCodeAt(k); h = Math.imul(h, 16777619); }
+      const r = () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return (h >>> 0) / 4294967296; };
+      for (let k = ix.length - 1; k > 0; k--) { const j = Math.floor(r() * (k + 1)); const t = ix[k]; ix[k] = ix[j]; ix[j] = t; }
+      D.ordKey = key; D.ord = ix;
+    }
+    return D.ord.slice();
+  }
   function draftList(D) {
     const ok = [], no = [];
-    D.cur.players.forEach((p, i) => { const taken = D.picks.some(x => x.name === p.name); (!taken && E.canAdd(D.picks, p) ? ok : no).push(playerRow(p, i)); });
+    rosterOrder(D).forEach(i => { const p = D.cur.players[i], taken = D.picks.some(x => x.name === p.name); (!taken && E.canAdd(D.picks, p) ? ok : no).push(playerRow(p, i)); });
     const note = no.length ? `<div class="plnote">${ok.length ? 'Not available' : 'No one on this roster fits your team'}. Each position takes exactly two players, so a player whose positions are already full cannot be drafted.${!ok.length && D.skips > 0 ? ' Use a re-spin.' : ''}</div>` : '';
     return `<div class="plist">${ok.join('')}${note}${no.join('')}</div>`;
   }
@@ -2249,8 +2265,14 @@
     lyrtoggle() { const D = S.D; if (D.phase !== 'choose') return; D.layerMin = !D.layerMin; render(); },
     pickat(d) { const D = S.D; if (D.sel == null || D.phase !== 'choose') return; if (fitPositions(D.cur.players[D.sel]).includes(d.v)) { D.selPos = d.v; D.selSlot = +d.k || 0; ACTIONS.confirm(); } },
     report() { S.sheet = 'report'; refreshSheet(); },
-    mvsel(d) { const D = S.D, i = +d.i; if (!D.picks[i] || D.busy) return; D.mv = i; render(); },
-    mvcancel() { S.D.mv = null; render(); },
+    mvsel(d) { const D = S.D, i = +d.i; if (!D.picks[i] || D.busy) return; D.mv = i; D.mvMsg = null; render(); },
+    mvwhy(d) {
+      const D = S.D, a = D.mv, b = +d.i; if (a == null || !D.picks[b]) return;
+      const as = E.assign(D.picks), A = D.picks[a], B = D.picks[b];
+      D.mvMsg = `<b>${esc(A.name)}</b> can play ${as[b]}, but <b>${esc(B.name)}</b> cannot play ${as[a]}, so they cannot swap. Move ${esc(sn(B.name))} somewhere else first, or ${APP ? 'tap' : 'click'} ${esc(sn(A.name))} again to cancel.`;
+      render();
+    },
+    mvcancel() { S.D.mv = null; S.D.mvMsg = null; render(); },
     mvto(d) { if (S.D.mv != null) courtMove(S.D.mv, d.v, null, +d.k || 0); },
     mvswap(d) { if (S.D.mv != null) courtMove(S.D.mv, null, +d.i); },
     place(d) { const D = S.D; if (D.sel == null) return; if (fitPositions(D.cur.players[D.sel]).includes(d.v)) { D.selPos = d.v; D.selSlot = +d.k || 0; render(); } },
