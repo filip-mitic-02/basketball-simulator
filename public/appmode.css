@@ -604,3 +604,26 @@ body[data-court] .court-art > rect{stroke:var(--cc-line)}
 .srnext{font-size:14px;margin:0 0 14px;color:var(--mute)}
 .srnext b{color:var(--amber);font-family:var(--display);letter-spacing:.04em}
 .sres .ctrl .btn{width:100%;min-height:52px}
+/* series card: result letter and score in their own columns, so scores line up whatever their length */
+.srg{grid-template-columns:62px 1fr 18px 70px}
+.srg b{text-align:center}
+.srg b.num{text-align:right;font-variant-numeric:tabular-nums}
+.srg.w b:first-of-type{color:var(--good)}
+.srg.l b:first-of-type{color:var(--bad)}
+.sres.lost .srs{color:var(--bad)}
+.sres.champ .srs{color:var(--amber)}
+.sres.champ{border-color:var(--amber);box-shadow:0 0 40px rgba(255,182,39,.25)}
+/* playoff games on the end screen: one line per game, scores lined up */
+body.app .pgr .pgo{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+body.app .pgr b.num{font-variant-numeric:tabular-nums;text-align:right;min-width:78px}
+/* series card: the user's best players in that series */
+.srl{margin:0 0 12px;padding:10px 12px;border-radius:10px;background:var(--panel2,rgba(255,255,255,.04))}
+.srlh,.srlr{display:grid;grid-template-columns:1fr 48px 44px 44px;gap:6px;align-items:center}
+.srlh{font-family:var(--display);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--mute);margin-bottom:4px}
+.srlh span:not(:first-child),.srlr>:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+.srlr{font-size:14px;padding:3px 0}
+.srlr span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.srlr b{color:var(--amber)}
+.srln{font-size:11px;color:var(--mute);margin-top:4px}
+.sres{max-height:calc(100dvh - 32px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overflow-y:auto;overscroll-behavior:contain}
+.srg{padding:5px 10px}

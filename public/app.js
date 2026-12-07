@@ -388,7 +388,7 @@
         SE.planJ = JSON.stringify(Core.planOf(SE.plan));   // the plan the log ends with; a different current plan gets logged before the next game
         if (st.plan && Core.validPlan(st.plan, SE.user.players.length, SE.L.R)) Object.assign(SE.plan, Core.planOf(st.plan));
         S.SE = SE; S.L = SE.L; S.user = SE.user; S.plan = SE.plan;
-        S.poSeen = {}; if (SE.L.po) for (let ri = 0; ri < SE.L.po.round; ri++) S.poSeen[ri] = 1;   // series already won before the app was closed
+        S.poSeen = {}; S.poSnap = null; if (SE.L.po) for (let ri = 0; ri < SE.L.po.round; ri++) S.poSeen[ri] = 1;   // series already won before the app was closed
         S.run = 'season'; S.stored = null; persist(); routeByPhase();
       }
       if (note) document.body.insertAdjacentHTML('beforeend', `<div class="modal"><div class="box"><h2>Welcome back</h2><p>${esc(note)}</p><div class="ctrl"><button class="btn pri" data-a="closemodal">Continue</button></div></div></div>`);
@@ -1339,11 +1339,15 @@
       S.saved = true; persist(); const endRun = S.run; S.run = null; S.resume = null;
       const msg = { saved: 'Result verified and saved to your account.', guest: 'Sign in with Google to save results.', version: 'The game was updated while you played, so this result cannot be saved. Reload to play the new version.',
         dup: 'This season was already submitted.', invalid: 'The server could not verify this season, so it was not saved.', error: 'Saving failed. Try again later.' };
-      if (APP && S.acct) xpOv(null, `<div class="xpc"><div class="xpk">${esc(S.teamName)}</div><div class="xprec led num">${r.w}&ndash;${r.l}</div><h2 class="xpres ${champ ? 'champ' : ''}">${esc(champ ? 'Champions' : res.replace('Eliminated: ', 'Eliminated in the '))}</h2><div class="xpk">${champ ? 'Playoff record ' + pw0 + '-' + pl0 : L.userInPlayoffs ? 'Playoff record ' + pw0 + '-' + pl0 : 'Finished ' + seedOf(L) + ' in the conference'}</div><button class="btn pri xpgo" data-a="xpnext">Continue</button></div>`);
+      // App: the series that ended the season comes first; the XP and coin reveal waits until it is closed.
+      const last = APP ? lastSeries(L) : null;
+      const gate = last ? new Promise(res => { S.seriesGate = res; }) : Promise.resolve();
+      if (last) setTimeout(() => { closeModal(); document.body.insertAdjacentHTML('beforeend', seriesCard(L, last.s, last.ri, last.kind, '', 'seriesok')); }, 0);
+      if (APP && S.acct) gate.then(() => xpOv(S.verdict ? (S.verdict.reward || false) : null, `<div class="xpc"><div class="xpk">${esc(S.teamName)}</div><div class="xprec led num">${r.w}&ndash;${r.l}</div><h2 class="xpres ${champ ? 'champ' : ''}">${esc(champ ? 'Champions' : res.replace('Eliminated: ', 'Eliminated in the '))}</h2><div class="xpk">${champ ? 'Playoff record ' + pw0 + '-' + pl0 : L.userInPlayoffs ? 'Playoff record ' + pw0 + '-' + pl0 : 'Finished ' + seedOf(L) + ' in the conference'}</div><button class="btn pri xpgo" data-a="xpnext">Continue</button></div>`));
       submitRun().then(v => {
         S.verdict = v;
         if (endRun && !S.run) clearRun();
-        if (APP && S.acct) xpOv(v.reward || false);
+        if (APP && S.acct) gate.then(() => xpOv(v.reward || false));
         const el = document.getElementById('saveInfo'); if (el) el.textContent = msg[v.state];
         const rb = document.getElementById('rewardBox'); if (rb) rb.innerHTML = v.reward ? rewardHtml(v.reward, null) : S.acct ? '' : rb.innerHTML;
         if (v.state === 'saved' || v.state === 'guest') { if (APP && v.reward) S.pendingAd = true; else setTimeout(() => window.Ads && Ads.interstitial(), 1200); }
@@ -2051,7 +2055,23 @@
   const closeModal = () => document.querySelectorAll('.modal').forEach(m => m.remove());
   function routeByPhase() {
     const ph = S.L.phase;
-    if (['eliminated', 'champion', 'done'].includes(ph)) { S.saved = false; go('end'); } else if (ph === 'playoffs') { go('po'); seriesNews(); } else go('hub');
+    if (['eliminated', 'champion', 'done'].includes(ph)) { S.saved = false; go('end'); } else if (ph === 'playoffs') { go('po'); seriesNews(); poSnapTake(); } else go('hub');
+  }
+  // Player totals at the start of the user's current playoff series, so the series card can show what each player did in it.
+  // Taken only before the first game of the series (a run restored mid-series simply shows no leaders for that series).
+  function poSnapTake() {
+    const L = S.L, po = L.po; if (!po || L.phase !== 'playoffs') return;
+    if (S.poSnap && S.poSnap.round === po.round) return;
+    const s = LG.seriesOfUser(L); if (!s || s.wa + s.wb > 0) { S.poSnap = { round: po.round, agg: null }; return; }
+    S.poSnap = { round: po.round, agg: L.agg.map(a => ({ g: a.g, pts: a.pts, reb: a.reb, ast: a.ast })) };
+  }
+  function seriesLeaders(L, ri) {
+    const sn = S.poSnap; if (!sn || sn.round !== ri || !sn.agg) return '';
+    const P = S.user.players, rows = L.agg.map((a, i) => { const b = sn.agg[i] || { g: 0, pts: 0, reb: 0, ast: 0 }, g = a.g - b.g; return { i, g, pts: a.pts - b.pts, reb: a.reb - b.reb, ast: a.ast - b.ast }; })
+      .filter(r => r.g > 0 && P[r.i]).sort((x, y) => y.pts / y.g - x.pts / x.g).slice(0, 3);
+    if (!rows.length) return '';
+    const f = v => v.toFixed(1);
+    return `<div class="srl"><div class="srlh"><span>Your leaders</span><span>PTS</span><span>REB</span><span>AST</span></div>${rows.map(r => `<div class="srlr"><span>${esc(shortName(P[r.i].name))}</span><b class="num">${f(r.pts / r.g)}</b><span class="num">${f(r.reb / r.g)}</span><span class="num">${f(r.ast / r.g)}</span></div>`).join('')}<div class="srln">Per game in this series</div></div>`;
   }
   // A playoff series the user just won: a short summary (games, result, who is next) before the next round.
   // Losing a series or winning the title ends the season, and the end screen tells that story.
@@ -2061,16 +2081,27 @@
     for (let ri = 0; ri < po.round; ri++) {
       if (seen[ri]) continue; seen[ri] = 1;
       const s = (po.rounds[ri] || []).find(x => x.a === 0 || x.b === 0); if (!s || !s.done || s.winner !== 0) continue;
-      const opp = s.a === 0 ? s.b : s.a, w = s.a === 0 ? s.wa : s.wb, l = s.a === 0 ? s.wb : s.wa;
-      const gl = (L.poGames || []).filter(g => g.round === ri).map((g, k) => `<div class="srg ${g.win ? 'w' : 'l'}"><span>Game ${k + 1}</span><span>${g.home ? 'Home' : 'Away'}</span><b class="num">${g.win ? 'W' : 'L'} ${g.us}-${g.them}</b></div>`).join('');
       const nx = LG.seriesOfUser(L), nopp = nx ? (nx.a === 0 ? nx.b : nx.a) : null;
-      html = `<div class="modal sresm"><div class="box sres"><div class="eyebrow">${LG.roundName(ri, L.R)}</div>
-        <div class="srt">${crest(L.teams[opp].tm, 40)}<div><h2>Series won</h2><div class="srs num">${w}-${l}</div><div class="muted">vs ${esc(L.teams[opp].label)}</div></div></div>
-        <div class="srgl">${gl}</div>
-        ${nopp != null ? `<div class="srnext">Next: <b>${LG.roundName(po.round, L.R)}</b> vs ${esc(L.teams[nopp].label)}</div>` : ''}
-        <div class="ctrl"><button class="btn pri" data-a="closemodal">Continue</button></div></div></div>`;
+      html = seriesCard(L, s, ri, 'won', nopp != null ? `<div class="srnext">Next: <b>${LG.roundName(po.round, L.R)}</b> vs ${esc(L.teams[nopp].label)}</div>` : '', 'closemodal');
     }
     if (html) { closeModal(); document.body.insertAdjacentHTML('beforeend', html); }
+  }
+  // kind: 'won' (on to the next round), 'lost' (eliminated) or 'champ' (won the final)
+  function seriesCard(L, s, ri, kind, extra, act) {
+    const opp = s.a === 0 ? s.b : s.a, w = s.a === 0 ? s.wa : s.wb, l = s.a === 0 ? s.wb : s.wa;
+    const gl = (L.poGames || []).filter(g => g.round === ri).map((g, k) => `<div class="srg ${g.win ? 'w' : 'l'}"><span>Game ${k + 1}</span><span>${s.neutral ? 'Neutral' : g.home ? 'Home' : 'Away'}</span><b>${g.win ? 'W' : 'L'}</b><b class="num">${g.us}-${g.them}</b></div>`).join('');
+    const title = kind === 'champ' ? 'Champions' : kind === 'lost' ? 'Series lost' : 'Series won';
+    return `<div class="modal sresm"><div class="box sres ${kind}"><div class="eyebrow">${LG.roundName(ri, L.R)}</div>
+        <div class="srt">${crest(L.teams[opp].tm, 40)}<div><h2>${title}</h2><div class="srs num">${w}-${l}</div><div class="muted">vs ${esc(L.teams[opp].label)}</div></div></div>
+        <div class="srgl">${gl}</div>${seriesLeaders(L, ri)}${extra || ''}
+        <div class="ctrl"><button class="btn pri" data-a="${act}">Continue</button></div></div></div>`;
+  }
+  // The series that ended the season (title won or knocked out), or null when the season ended without playoffs for the user.
+  function lastSeries(L) {
+    const po = L.po; if (!po) return null;
+    if (L.phase === 'champion') { const ri = po.rounds.length - 1, s = (po.rounds[ri] || []).find(x => x.a === 0 || x.b === 0); return s ? { s, ri, kind: 'champ' } : null; }
+    if (po.userOut && po.elimSeries) return { s: po.elimSeries, ri: po.elimRound, kind: 'lost' };
+    return null;
   }
   const FACTS = [
     'Wilt Chamberlain scored 100 points in a single game on March 2, 1962.',
@@ -2211,6 +2242,7 @@
       <div class="ctrl"><button class="btn pri" data-a="closemodal">Close</button></div></div></div>`);
     },
     closemodal() { closeModal(); },
+    seriesok() { closeModal(); const g = S.seriesGate; S.seriesGate = null; if (g) g(); },
     acctprivacy() { S.sheet = null; refreshSheet(); ACTIONS.privacy(); },
     async privacy() {
       if (document.querySelector('.modal')) closeModal();
@@ -2349,7 +2381,7 @@
       Object.assign(SE.plan, { starters: S.plan.starters.slice(), mins: S.plan.mins.slice(), tempo: S.plan.tempo, off: S.plan.off, def: S.plan.def, auto: S.plan.auto });
       SE.user.name = SE.user.label = S.teamName;
       S.SE = SE; S.L = SE.L; S.user = SE.user; S.plan = SE.plan; S.saved = false; S.lastRun = null; S.verdict = null;
-      S.run = 'season'; S.poSeen = {}; go('hub');
+      S.run = 'season'; S.poSeen = {}; S.poSnap = null; go('hub');
     },
     gotrade() { S.tr = { give: null }; go('trade'); },
     tback() { S.tr = null; go('hub'); },

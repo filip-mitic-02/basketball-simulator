@@ -56,11 +56,18 @@
           box.remove();
           if (!rReady) { const b2 = loadingBox('No ad available right now. Try again in a moment.'); setTimeout(() => b2.remove(), 2200); return false; }
         }
-        let earned = false;
+        let earned = false, closedNow;
+        // The plugin reports the reward as soon as the video ends, while the ad is still on screen. The game waits until the player
+        // closes the ad (or it fails to show), so whatever the reward does happens in front of them. A long safety limit keeps a missing
+        // close event from blocking the game forever.
+        const closed = new Promise(r => { closedNow = r; setTimeout(r, 180000); });
         const h = await AM.addListener('onRewardedVideoAdReward', () => { earned = true; });
+        const hd = await AM.addListener('onRewardedVideoAdDismissed', () => closedNow());
+        const hf = await AM.addListener('onRewardedVideoAdFailedToShow', () => closedNow());
         rReady = false;
         let res = null;
-        try { res = await AM.showRewardVideoAd(); } finally { await new Promise(r => setTimeout(r, 250)); if (h && h.remove) h.remove(); setTimeout(preloadR, 600); }
+        try { res = await Promise.race([AM.showRewardVideoAd(), closed.then(() => null)]); await closed; }
+        finally { await new Promise(r => setTimeout(r, 250)); [h, hd, hf].forEach(x => { if (x && x.remove) x.remove(); }); setTimeout(preloadR, 600); }
         // The plugin can report the reward through the event, through the resolved value, or both, and the order is not guaranteed.
         return earned || !!(res && (res.amount != null || res.type != null));
       } catch (e) { preloadR(); return false; }
