@@ -614,7 +614,7 @@
   function spotHtml(pos, p, st, ghost, bench, pi) {
     // st: '' | 'ok' (can be placed here) | 'lock' (selected player cannot play here) | 'pick' (chosen target)
     const vis = !S.hard || S.revealed;
-    const act = st === 'mvok' ? `data-a="mvto" data-v="${pos}"` : st === 'ok' || st === 'pick' ? `data-a="${APP ? 'pickat' : 'place'}" data-v="${pos}"` : 'disabled';
+    const act = st === 'mvok' ? `data-a="mvto" data-v="${pos}" data-k="${bench ? 1 : 0}"` : st === 'ok' || st === 'pick' ? `data-a="${APP ? 'pickat' : 'place'}" data-v="${pos}" data-k="${bench ? 1 : 0}"` : 'disabled';
     const tag = bench ? 'onbench' : 'oncourt', sz = bench ? 54 : 64;
     const pos0 = bench ? '' : `style="left:${SPOT[pos][0]}%;top:${SPOT[pos][1]}%"`;
     const lab = (pl, who) => `<span class="pp"><span class="pl">${pl}</span>${who && vis ? `<span class="ovr ${ovrCls(dp(who))}">${dp(who)}</span>` : ''}</span>`;
@@ -626,7 +626,7 @@
     if (ghost) {
       return `<button class="spot ghost ${tag} ${st}" ${pos0} ${act} aria-label="Place ${esc(ghost.name)} at ${pos}"><span class="gh">${avatar(ghost.name, S.D.cur.tm, sz, vis ? dp(ghost) : null, ghost.pos, S.D.cur.season)}</span><span class="nm">${esc(shortName(ghost.name))}</span>${lab(pos, ghost)}</button>`;
     }
-    const dz = S.screen === 'draft' && S.D && !S.D.placing ? `data-drop="dp:${pos}"` : '';
+    const dz = S.screen === 'draft' && S.D && !S.D.placing ? `data-drop="dp:${pos}:${bench ? 1 : 0}"` : '';
     return `<button class="spot empty ${tag} ${st}" ${pos0} ${act} ${dz} aria-label="${pos} ${bench ? 'bench' : 'starter'} spot"><span class="ring">${emptyJersey(pos, sz)}</span><span class="pp"><span class="pl dim">${bench ? 'Bench' : 'Starter'}</span></span></button>`;
   }
   const COURT_SVG = `<svg class="court-art" viewBox="0 0 500 520" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c2a40"/><stop offset="1" stop-color="#121b2b"/></linearGradient></defs>
@@ -641,30 +641,39 @@
     </g></svg>`;
   // Who stands where at each position on the draft court: D.slot[i] is 0 (court) or 1 (bench). Picks without one keep draft order.
   // Moves pick a to an empty spot at `pos`, or swaps picks a and b: exactly those two change places, nobody else moves.
-  function courtMove(a, pos, b) {
+  // pos + k: an empty spot (k 0 = court, 1 = bench). b: another player, and exactly the two of them trade places.
+  function courtMove(a, pos, b, k) {
     const D = S.D, P = D.picks; if (D.busy || !P[a] || (b != null && (!P[b] || b === a))) return false;
     normSlots(D);
     const as = E.assign(P);
     if (b != null && as[a] === as[b]) { const t = D.slot[a]; D.slot[a] = D.slot[b]; D.slot[b] = t; }   // same position: court and bench trade places
+    else if (b == null && pos === as[a]) { if (courtOrder(D, as)[pos][k]) { D.mv = null; render(); return false; } D.slot[a] = k; }   // same position, the other (empty) spot
     else {
-      const arr = b != null ? Core.rearrange(P, a, as[b], b) : Core.rearrange(P, a, pos); if (!arr) { D.mv = null; render(); return false; }
-      const sa = D.slot[a], sb = b != null ? D.slot[b] : courtOrder(D, as)[pos].length;
+      const to = b != null ? as[b] : pos;
+      if (b == null && courtOrder(D, as)[to][k]) { D.mv = null; render(); return false; }
+      const arr = b != null ? Core.rearrange(P, a, to, b) : Core.rearrange(P, a, to); if (!arr) { D.mv = null; render(); return false; }
+      const sa = D.slot[a], sb = b != null ? D.slot[b] : k;
       Core.fixPicks(P, arr); D.dirty = true;
       D.slot[a] = sb; if (b != null) D.slot[b] = sa;
     }
     normSlots(D); D.arranged = true; D.mv = null; render(); return true;
   }
+  // Each position has two spots, [court, bench]; either may be empty. D.slot[i] keeps where pick i stands (picks without one fill in draft order).
   function courtOrder(D, as) {
-    const P = D.picks, sl = D.slot || [], by = {}; E.POS.forEach(x => by[x] = []);
+    const P = D.picks, sl = D.slot || [], by = {}, out = {};
+    E.POS.forEach(x => { by[x] = []; out[x] = [null, null]; });
     P.forEach((p, i) => by[as[i] || E.eligible(p)[0]].push(i));
-    E.POS.forEach(x => by[x].sort((a, b) => (sl[a] || 0) - (sl[b] || 0) || a - b));
-    const out = {}; E.POS.forEach(x => out[x] = by[x].map(i => P[i]));
+    E.POS.forEach(x => {
+      const o = out[x], rest = [];
+      by[x].forEach(i => { const v = sl[i]; if ((v === 0 || v === 1) && !o[v]) o[v] = P[i]; else rest.push(i); });
+      rest.forEach(i => { const v = o[0] ? 1 : 0; if (!o[v]) o[v] = P[i]; });
+    });
     return out;
   }
   function normSlots(D) {
     const P = D.picks; if (!P.length) { D.slot = []; return; }
     const by = courtOrder(D, E.assign(P) || P.map(p => E.eligible(p)[0])), sl = new Array(P.length).fill(0);
-    E.POS.forEach(x => by[x].forEach((p, k) => { sl[P.indexOf(p)] = k; }));
+    E.POS.forEach(x => by[x].forEach((p, k) => { if (p) sl[P.indexOf(p)] = k; }));
     D.slot = sl;
   }
   // The draft court's starters (one per position), used as the opening lineup when the player arranged the court himself.
@@ -681,8 +690,7 @@
     const sp = !mover && D.phase === 'choose' && D.sel != null && (!APP || D.placing) ? D.cur.players[D.sel] : null;
     const fp = sp ? fitPositions(sp) : [];
     const mvT = mover ? Core.origElig(mover).filter(x => x !== moverPos) : [];
-    const stOf = pos => !sp ? '' : (fp.includes(pos) ? (D.selPos === pos ? 'pick' : 'ok') : 'lock');
-    const alts = p => { const i = P.indexOf(p); return Core.origElig(p).filter(x => x !== as[i]).length > 0 || (byPos[as[i]] || []).length > 1; };
+    const stOf = (pos, k) => !sp ? '' : (fp.includes(pos) ? (D.selPos === pos && (D.selSlot == null ? 0 : D.selSlot) === k ? 'pick' : 'ok') : 'lock');
     let nT = 0;   // spots the player being moved can go to
     const cell = (pos, k) => {
       const p = byPos[pos][k], pi = p ? P.indexOf(p) : -1;
@@ -691,24 +699,24 @@
         if (p) {
           if (pi === D.mv) return spotHtml(pos, p, 'mv', null, k === 1, pi);
           if (pos === moverPos || (mvT.includes(pos) && Core.origElig(p).includes(moverPos) && Core.rearrange(P, D.mv, pos, pi))) { nT++; return spotHtml(pos, p, 'swap', null, k === 1, pi); }
-          return spotHtml(pos, p, alts(p) ? 'other' : 'dim', null, k === 1, pi);
+          return spotHtml(pos, p, 'other', null, k === 1, pi);
         }
-        const free = mvT.includes(pos) && byPos[pos].length === k && Core.rearrange(P, D.mv, pos);
+        const free = pos === moverPos || (mvT.includes(pos) && Core.rearrange(P, D.mv, pos));
         if (free) nT++;
         return spotHtml(pos, null, free ? 'mvok' : 'lock', null, k === 1);
       }
-      const st = stOf(pos);
-      const target = sp && fp.includes(pos) && !p && byPos[pos].length === k;   // next free spot at this position
-      if (p) return spotHtml(pos, p, alts(p) && D.phase !== 'spinning' ? 'movable' : '', null, k === 1, pi);
-      if (target) return spotHtml(pos, null, st, D.selPos === pos ? sp : null, k === 1);
+      const st = stOf(pos, k);
+      const target = sp && fp.includes(pos) && !p;   // any empty spot, court or bench, at a position he can play
+      if (p) return spotHtml(pos, p, D.phase !== 'spinning' ? 'movable' : '', null, k === 1, pi);
+      if (target) return spotHtml(pos, null, st, st === 'pick' ? sp : null, k === 1);
       return spotHtml(pos, null, sp ? 'lock' : '', null, k === 1);
     };
     const avg = P.length && vis ? (P.reduce((a, p) => a + dp(p), 0) / P.length).toFixed(1) : '--';
     const courtH = E.POS.map(pos => cell(pos, 0)).join(''), benchH = E.POS.map(pos => `<div class="bslot"><div class="bl">${pos}</div>${cell(pos, 1)}</div>`).join('');
-    const tap = APP ? 'Tap' : 'Click', canMove = !sp && !mover && P.some(alts) && D.phase !== 'spinning';
+    const tap = APP ? 'Tap' : 'Click', canMove = !sp && !mover && P.length > 0 && D.phase !== 'spinning';
     const hint = mover ? (nT ? `Moving <b>${esc(mover.name)}</b> (now ${moverPos}). ${tap} a glowing spot to move him there, or a glowing player to swap places. ${tap} him again to cancel.`
       : `<b>${esc(mover.name)}</b> (now ${moverPos}) has no other open spot right now. ${tap} him again to cancel.`) :
-      canMove && APP ? `${tap} a player marked &#8644; to change his position.` : sp ? `<b>${esc(sp.name)}</b> can play ${fp.length ? fp.map(x => `<b>${x}</b>`).join(', ') : 'nowhere (no open spot)'}. ${APP ? 'Tap' : 'Click'} a lit spot to choose where he goes.` : 'Draft two players at every position. Versatile players can fill more than one spot, so you cannot stack five centers.';
+      canMove && APP ? `${tap} a player to move him to another open spot or swap him with a teammate. You can also drag him.` : sp ? `<b>${esc(sp.name)}</b> can play ${fp.length ? fp.map(x => `<b>${x}</b>`).join(', ') : 'nowhere (no open spot)'}. ${APP ? 'Tap' : 'Click'} a lit spot to choose where he goes.` : 'Draft two players at every position. Versatile players can fill more than one spot, so you cannot stack five centers.';
     return `<div class="panel courtp"><div class="eyebrow">Your team &middot; ${P.length}/10</div>
       <div class="court ${sp ? 'picking' : ''}">${COURT_SVG}${courtH}</div>
       <div class="bench-h"><span>Bench</span></div>
@@ -822,7 +830,7 @@
     const h = S.sheet ? sheetHtml() : '';
     el.classList.toggle('on', !!h);
     if (el.firstChild && !(S.sheet && S.sheet.startsWith('g_'))) { el.firstChild.style.transform = ''; el.firstChild.style.transition = ''; }
-    if (h) { const sh = el.firstChild, y = sh.scrollTop; if (sh._h !== h) { sh.innerHTML = h; sh._h = h; } sh.scrollTop = y; }
+    if (h) { const sh = el.firstChild, y = sh._k === S.sheet ? sh.scrollTop : 0; if (sh._h !== h) { sh.innerHTML = h; sh._h = h; } sh._k = S.sheet; sh.scrollTop = y; }
   }
   const MODE_TXT = ['See every player\'s stats and overall before you pick. The season plays exactly the same in both modes.', 'Stats and overalls are hidden. One Scout per draft reveals a full roll. The season plays the same; your score is multiplied by 1.5.'];
   function resumeHtml() {
@@ -1464,12 +1472,12 @@
     { const cf = Math.max(base0, live.cd || 0); courtFeed(log.slice(cf), cf, full); live.cd = log.length; }
     const spd = [1, 2, 4, 8].map(s => `<button class="chip ${live.speed === s ? 'on' : ''}" data-a="speed" data-v="${s}" title="${s === 1 ? 'Real time' : s + 'x real time'}">${s}x</button>`).join('');
     if (APP) setHTML('ctrl', G.over ? '<button class="btn pri" data-a="finish">Continue</button>' :
-      `${live.playing ? '<button class="btn pri" data-a="pause">Pause</button>' : '<button class="btn pri" data-a="resume">Resume</button>'}<div class="spd">${spd}</div><button class="btn amb" data-a="timeout" ${G.to[side] <= 0 ? 'disabled' : ''}>Timeout <b>${G.to[side]}</b></button>`);
+      `${live.playing ? '<button class="btn pri" data-a="pause">Pause</button>' : '<button class="btn pri" data-a="resume">' + (G.np ? 'Resume' : 'Start') + '</button>'}<div class="spd">${spd}</div><button class="btn amb" data-a="timeout" ${G.to[side] <= 0 ? 'disabled' : ''}>Timeout <b>${G.to[side]}</b></button>`);
     else setHTML('ctrl', G.over ? '<button class="btn pri" data-a="finish">Continue</button>' :
-      `${live.playing ? '<button class="btn pri" data-a="pause">Pause</button>' : '<button class="btn pri" data-a="resume">' + (live.window ? 'Resume game' : 'Resume') + '</button>'}${spd}
+      `${live.playing ? '<button class="btn pri" data-a="pause">Pause</button>' : '<button class="btn pri" data-a="resume">' + (!G.np ? 'Start game' : live.window ? 'Resume game' : 'Resume') + '</button>'}${spd}
        <button class="btn" data-a="skipq">Sim to end of quarter</button><button class="btn" data-a="skipg">Sim to final</button>`);
     let banner = '';
-    if (live.window && !G.over) banner += `<div class="banner win">Coaching window open (${esc(live.winLabel)}). Make your changes, then resume the game.</div>`;
+    if (live.window && !G.over) banner += `<div class="banner win">Coaching window open (${esc(live.winLabel)}). Make your changes, then ${G.np ? "resume" : "start"} the game.</div>`;
     else if (!G.over) banner += '<div class="banner lockb" style="background:#141b27;border-color:var(--line2);color:var(--mute)">Changes are locked while the clock runs. You can coach at quarter breaks or by calling a timeout.</div>';
     if (live.alert) banner += `<div class="banner">${esc(live.alert)}</div>`;
     setHTML('alerts', banner);
@@ -2123,7 +2131,7 @@
       }
     },
     ctab(d) { S.ctab = d.v; render(); window.scrollTo(0, 0); },
-    htab(d) { S.htab = d.v; render(); },
+    htab(d) { S.htab = d.v; render(); window.scrollTo(0, 0); },
     hsheet(d) { if (!['hub', 'po', 'end'].includes(S.screen)) return; S.sheet = d.v ? 'h_' + d.v : null; refreshSheet(); renderTabs(); },
     lview(d) { S.lview = d.v; S.lsel = null; try { localStorage.setItem('ps_lview', d.v); } catch (e) { } render(); },
     lnsel(d) {
@@ -2148,7 +2156,7 @@
     acctrules() { S.sheet = null; refreshSheet(); ACTIONS.rules(); },
     acctlogout() { S.sheet = null; refreshSheet(); ACTIONS.logout(); },
     acctdel() { S.sheet = null; refreshSheet(); ACTIONS.delacct(); },
-    rk(d) { S.rk = d.v; render(); },
+    rk(d) { S.rk = d.v; render(); window.scrollTo(0, 0); },
     rules() {
       document.body.insertAdjacentHTML('beforeend', `<div class="modal"><div class="box"><h2>Rules</h2>
       <p><b>Draft.</b> Ten times, spin a random team and season from your chosen era and take one player from that roster. Every position (PG, SG, SF, PF, C) needs exactly two players. Versatile players can fill more than one position. You get 1 free re-spin, and up to 2 more by watching an ad. Hard mode hides stats and overalls, with one Scout to reveal a full roll.</p>
@@ -2239,13 +2247,13 @@
     startplace() { const D = S.D; if (D.sel == null || D.phase !== 'choose') return; D.placing = true; render(); },
     cancelplace() { S.D.placing = false; render(); },
     lyrtoggle() { const D = S.D; if (D.phase !== 'choose') return; D.layerMin = !D.layerMin; render(); },
-    pickat(d) { const D = S.D; if (D.sel == null || D.phase !== 'choose') return; if (fitPositions(D.cur.players[D.sel]).includes(d.v)) { D.selPos = d.v; ACTIONS.confirm(); } },
+    pickat(d) { const D = S.D; if (D.sel == null || D.phase !== 'choose') return; if (fitPositions(D.cur.players[D.sel]).includes(d.v)) { D.selPos = d.v; D.selSlot = +d.k || 0; ACTIONS.confirm(); } },
     report() { S.sheet = 'report'; refreshSheet(); },
     mvsel(d) { const D = S.D, i = +d.i; if (!D.picks[i] || D.busy) return; D.mv = i; render(); },
     mvcancel() { S.D.mv = null; render(); },
-    mvto(d) { if (S.D.mv != null) courtMove(S.D.mv, d.v, null); },
+    mvto(d) { if (S.D.mv != null) courtMove(S.D.mv, d.v, null, +d.k || 0); },
     mvswap(d) { if (S.D.mv != null) courtMove(S.D.mv, null, +d.i); },
-    place(d) { const D = S.D; if (D.sel == null) return; if (fitPositions(D.cur.players[D.sel]).includes(d.v)) { D.selPos = d.v; render(); } },
+    place(d) { const D = S.D; if (D.sel == null) return; if (fitPositions(D.cur.players[D.sel]).includes(d.v)) { D.selPos = d.v; D.selSlot = +d.k || 0; render(); } },
     async confirm() {
       const D = S.D; if (D.sel == null || D.phase !== 'choose' || D.busy) return;
       const i = D.sel, pos = D.selPos || null, np = Core.makePick(D.picks, D.cur, i, pos);
@@ -2259,7 +2267,8 @@
         D.busy = false; D.pend = null;
       }
       (D.refs || (D.refs = [])).push([D.cur.id, i]);
-      D.picks.push(np); if (D.slot) { D.slot.push(9); normSlots(D); } D.selPos = null; D.dirty = false; D.mv = null; D.placing = false; D.layerMin = false;
+      const want = D.selPos ? (D.selSlot || 0) : 9;   // the spot he was put on (court or bench); none chosen: the first free one
+      normSlots(D); D.picks.push(np); D.slot.push(want); normSlots(D); D.selPos = null; D.selSlot = null; D.dirty = false; D.mv = null; D.placing = false; D.layerMin = false;
       D.round++; D.sel = null; D.cur = null; D.phase = 'idle'; D.reel = null;
       if (D.round >= 10) {
         S.revealed = true; S.seed = D.id ? seed : newSeed();
@@ -2422,8 +2431,8 @@
     document.querySelectorAll('.dropov').forEach(x => x.classList.remove('dropov'));
     dragJust = Date.now();
     const t = ok ? dropAt(e.clientX, e.clientY) : null; if (!t || t === d.el) return;
-    const [k, a] = d.el.dataset.drag.split(':'), [k2, b] = t.dataset.drop.split(':');
-    if (k === 'dc' && S.screen === 'draft' && S.D) { S.D.mv = null; if (k2 === 'dc') courtMove(+a, null, +b); else if (k2 === 'dp') courtMove(+a, b, null); }
+    const [k, a] = d.el.dataset.drag.split(':'), [k2, b, kk] = t.dataset.drop.split(':');
+    if (k === 'dc' && S.screen === 'draft' && S.D) { S.D.mv = null; if (k2 === 'dc') courtMove(+a, null, +b); else if (k2 === 'dp') courtMove(+a, b, null, +kk || 0); }
     else if (k === 'ln' && k2 === 'ln' && S.plan) { S.lsel = null; lineupSwap(+a, +b); render(); }
   }
   document.addEventListener('pointerdown', e => {
