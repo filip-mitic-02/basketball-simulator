@@ -2449,12 +2449,19 @@
   const dropAt = (x, y) => { const el = document.elementFromPoint(x, y); return el && el.closest ? el.closest('[data-drop]') : null; };
   function dragEnd(e, ok) {
     const d = drag; drag = null; if (!d || !d.on) return;
-    document.body.classList.remove('dragging'); d.el.classList.remove('dragsrc'); if (d.gh) d.gh.remove();
+    document.body.classList.remove('dragging'); document.querySelectorAll('.dragsrc').forEach(x => x.classList.remove('dragsrc')); if (d.gh) d.gh.remove();
     document.querySelectorAll('.dropov').forEach(x => x.classList.remove('dropov'));
     dragJust = Date.now();
-    const t = ok ? dropAt(e.clientX, e.clientY) : null; if (!t || t === d.el) return;
-    const [k, a] = d.el.dataset.drag.split(':'), [k2, b, kk] = t.dataset.drop.split(':');
-    if (k === 'dc' && S.screen === 'draft' && S.D) { S.D.mv = null; if (k2 === 'dc') courtMove(+a, null, +b); else if (k2 === 'dp') courtMove(+a, b, null, +kk || 0); }
+    const t = ok ? dropAt(e.clientX, e.clientY) : null, [k, a] = d.key.split(':');
+    if (!t || t === d.el) {   // dropped nowhere (or back on himself): just turn the highlight off
+      if (k === 'dc' && S.D) { S.D.mv = null; S.D.mvMsg = null; render(); } else if (k === 'ln') { S.lsel = null; render(); }
+      return;
+    }
+    const [k2, b, kk] = t.dataset.drop.split(':');
+    if (k === 'dc' && S.screen === 'draft' && S.D) {
+      if (k2 === 'dc' && t.classList.contains('elig')) { S.D.mv = +a; ACTIONS.mvwhy({ i: b }); return; }   // he can play there, the other one cannot swap: say why
+      S.D.mv = null; if (k2 === 'dc') courtMove(+a, null, +b); else if (k2 === 'dp') courtMove(+a, b, null, +kk || 0);
+    }
     else if (k === 'ln' && k2 === 'ln' && S.plan) { S.lsel = null; lineupSwap(+a, +b); render(); }
   }
   document.addEventListener('pointerdown', e => {
@@ -2468,7 +2475,12 @@
       d.on = true; const r = d.el.getBoundingClientRect(); d.w = r.width; d.h = r.height;
       d.gh = d.el.cloneNode(true); d.gh.className += ' dragghost'; d.gh.removeAttribute('style'); d.gh.removeAttribute('data-drop');
       Object.assign(d.gh.style, { position: 'fixed', left: '0', top: '0', width: r.width + 'px', margin: '0', zIndex: 80, pointerEvents: 'none', transform: 'none' });
-      document.body.appendChild(d.gh); d.el.classList.add('dragsrc'); document.body.classList.add('dragging');
+      document.body.appendChild(d.gh); document.body.classList.add('dragging');
+      // light up where he can go, the same as after a tap; the redraw replaces the dragged element, so find it again
+      d.key = d.el.dataset.drag; const [k, a] = d.key.split(':');
+      if (k === 'dc' && S.D && S.D.mv !== +a) { S.D.mv = +a; S.D.mvMsg = null; render(); }
+      else if (k === 'ln' && S.lsel !== +a) { S.lsel = +a; render(); }
+      d.el = document.querySelector(`[data-drag="${d.key}"]`) || d.el; d.el.classList.add('dragsrc');
     }
     d.gh.style.transform = `translate(${Math.round(e.clientX - d.w / 2)}px,${Math.round(e.clientY - d.h / 2)}px) scale(1.08)`;
     const t = dropAt(e.clientX, e.clientY);
