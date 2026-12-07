@@ -248,6 +248,11 @@
     } else el.innerHTML = window.Ads && Ads.native ? '<button class="btn sm pri" data-a="nativelogin">Sign in<span class="lg"> with Google</span></button>'
       : '<a class="btn sm pri" href="/api/auth/login">Sign in<span class="lg"> with Google</span></a>';
   }
+  // The device key (Android app only): get, set (a new key) or clear (null).
+  function devKey(v) {
+    try { if (v === undefined) return localStorage.getItem('ps_dev'); if (v) localStorage.setItem('ps_dev', v); else localStorage.removeItem('ps_dev'); } catch (e) { }
+    return null;
+  }
   async function initAccount() {
     // The OAuth callback may leave ?login=failed in the address bar; show it only to guests and always clean the URL.
     let loginFailed = false;
@@ -256,8 +261,14 @@
       if (u.searchParams.has('login')) { loginFailed = u.searchParams.get('login') === 'failed'; u.searchParams.delete('login'); history.replaceState(null, '', u.pathname + (u.search || '') + u.hash); }
     } catch (e) { }
     try {
-      const me = await api('/api/me');
+      let me = await api('/api/me');
+      // Android app: the session cookie can be lost when the app is closed right after signing in. The device key brings the session back.
+      if (me && !me.user && APP && devKey()) {
+        try { const r = await api('/api/auth/native', { method: 'POST', body: JSON.stringify({ device: devKey() }) }); devKey(r && r.device); me = await api('/api/me'); }
+        catch (e) { if (e && e.status === 401) devKey(null); }
+      }
       if (me && me.user) { S.acct = { id: me.user.id, name: me.user.name }; if (me.prog) S.prog = me.prog; }
+      if (me && me.user && APP && !devKey()) api('/api/auth/native', { method: 'POST', body: JSON.stringify({ key: true }) }).then(r => devKey(r && r.device)).catch(() => { });
     } catch (e) { /* guest or no backend */ }
     applyCosmetics(); renderAcct();
     if (loginFailed && !S.acct) { const el = document.getElementById('acct'); if (el) el.insertAdjacentHTML('afterbegin', '<span class="lf">Sign-in failed, try again. </span>'); }
@@ -298,12 +309,13 @@
   function persist() {
     if (!S.run || !S.D) return;
     try {
-      const D = S.D, SE = S.run === 'season' ? S.SE : null;
+      const D = S.D, SE = S.run === 'season' ? S.SE : null, rc = S.runCfg;
+      if (!rc || rc.comp !== S.comp) return;   // the menu shows another league: the snapshot saved before leaving the run stays as it is
       const snap = {
-        v: Core.VERSION, n: S.teams.length, comp: S.comp, hard: S.hard, from: S.from, to: S.to, name: S.teamName, acct: S.acct ? S.acct.id : null,
+        v: Core.VERSION, n: S.teams.length, comp: rc.comp, hard: rc.hard, from: rc.from, to: rc.to, name: S.teamName, acct: S.acct ? S.acct.id : null,
         stage: S.run, revealed: !!S.revealed, seed: S.seed == null ? null : S.seed, plan: S.plan ? Core.planOf(S.plan) : null,
         d: { id: D.id || null, round: D.round, skips: D.skips, bonus: D.bonus || 0, scouts: D.scouts || 0, scoutedId: D.scoutedId || null, dirty: !!D.dirty,
-          phase: D.phase, cur: D.cur ? D.cur.id : null, pend: D.pend || null, refs: (D.refs || []).slice(), el: D.picks.map(p => p._el ? p._el.slice() : null) },
+          phase: D.phase, cur: D.cur ? D.cur.id : null, pend: D.pend || null, slot: D.slot ? D.slot.slice() : null, arranged: !!D.arranged, refs: (D.refs || []).slice(), el: D.picks.map(p => p._el ? p._el.slice() : null) },
         log: SE ? SE.log : null, live: SE && SE.cur ? [SE.cur.playoff ? 'lp' : 'lg', SE.cur.ops] : null
       };
       localStorage.setItem(RUN_KEY, JSON.stringify(snap));
@@ -330,6 +342,7 @@
       S.comp = st.comp; await ensureData();
       if (S.teams.length !== st.n) return restoreFailed();
       S.from = st.from; S.to = st.to; S.hard = st.hard; S.teamName = st.name || 'My Team'; setPool();
+      S.runCfg = { comp: st.comp, hard: st.hard, from: st.from, to: st.to };
       const d = st.d, picks = [];
       if (!Array.isArray(d.refs) || d.refs.length !== d.round || !Array.isArray(d.el) || d.el.length !== d.round) return restoreFailed();
       for (let k = 0; k < d.refs.length; k++) {
@@ -341,7 +354,8 @@
       }
       newDraft();
       const D = S.D;
-      Object.assign(D, { id: d.id, round: d.round, picks, refs: d.refs.map(r => r.slice()), skips: d.skips, bonus: d.bonus, scouts: d.scouts, scoutedId: d.scoutedId, dirty: d.dirty, cur: d.cur ? S.byId.get(d.cur) || null : null });
+      Object.assign(D, { id: d.id, round: d.round, picks, refs: d.refs.map(r => r.slice()), skips: d.skips, bonus: d.bonus, scouts: d.scouts, scoutedId: d.scoutedId, dirty: d.dirty, cur: d.cur ? S.byId.get(d.cur) || null : null, arranged: !!d.arranged });
+      if (Array.isArray(d.slot) && d.slot.length === D.picks.length) D.slot = d.slot.slice();
       D.phase = D.cur ? 'choose' : 'idle';
       S.revealed = st.revealed; S.seed = st.seed; S.saved = false; S.lastRun = null; S.verdict = null; S.SE = null; S.L = null; S.G = null;
       let note = null;
@@ -606,12 +620,14 @@
     const lab = (pl, who) => `<span class="pp"><span class="pl">${pl}</span>${who && vis ? `<span class="ovr ${ovrCls(dp(who))}">${dp(who)}</span>` : ''}</span>`;
     if (p) {
       const fa = st === 'mv' ? `data-a="mvcancel" title="Click again to cancel"` : st === 'swap' ? `data-a="mvswap" data-i="${pi}" title="Swap positions"` : st === 'movable' || st === 'other' ? `data-a="mvsel" data-i="${pi}" title="Click to move him to another position"` : 'disabled';
-      return `<button class="spot filled ${tag} ${st}" ${pos0} ${fa} aria-label="${esc(p.name)} at ${pos}">${avatar(p.name, p.fromTm, sz, vis ? dp(p) : null, p.pos, p.fromSeason)}<span class="nm">${esc(shortName(p.name))}</span>${lab(pos, p)}</button>`;
+      const dg = S.screen === 'draft' && S.D && S.D.phase !== 'spinning' && !(S.D.placing) ? `data-drag="dc:${pi}" data-drop="dc:${pi}"` : '';
+      return `<button class="spot filled ${tag} ${st}" ${pos0} ${fa} ${dg} aria-label="${esc(p.name)} at ${pos}">${avatar(p.name, p.fromTm, sz, vis ? dp(p) : null, p.pos, p.fromSeason)}<span class="nm">${esc(shortName(p.name))}</span>${lab(pos, p)}</button>`;
     }
     if (ghost) {
       return `<button class="spot ghost ${tag} ${st}" ${pos0} ${act} aria-label="Place ${esc(ghost.name)} at ${pos}"><span class="gh">${avatar(ghost.name, S.D.cur.tm, sz, vis ? dp(ghost) : null, ghost.pos, S.D.cur.season)}</span><span class="nm">${esc(shortName(ghost.name))}</span>${lab(pos, ghost)}</button>`;
     }
-    return `<button class="spot empty ${tag} ${st}" ${pos0} ${act} aria-label="${pos} ${bench ? 'bench' : 'starter'} spot"><span class="ring">${emptyJersey(pos, sz)}</span><span class="pp"><span class="pl dim">${bench ? 'Bench' : 'Starter'}</span></span></button>`;
+    const dz = S.screen === 'draft' && S.D && !S.D.placing ? `data-drop="dp:${pos}"` : '';
+    return `<button class="spot empty ${tag} ${st}" ${pos0} ${act} ${dz} aria-label="${pos} ${bench ? 'bench' : 'starter'} spot"><span class="ring">${emptyJersey(pos, sz)}</span><span class="pp"><span class="pl dim">${bench ? 'Bench' : 'Starter'}</span></span></button>`;
   }
   const COURT_SVG = `<svg class="court-art" viewBox="0 0 500 520" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c2a40"/><stop offset="1" stop-color="#121b2b"/></linearGradient></defs>
     <rect x="6" y="6" width="488" height="508" rx="10" fill="url(#wood)" stroke="#3b4e6e" stroke-width="3"/>
@@ -623,18 +639,50 @@
       <path d="M44 6v132"/><path d="M456 6v132"/><path d="M44 138A222 222 0 0 0 456 138"/>
       <path d="M170 74h-14M170 106h-14M170 138h-14M330 74h14M330 106h14M330 138h14"/>
     </g></svg>`;
+  // Who stands where at each position on the draft court: D.slot[i] is 0 (court) or 1 (bench). Picks without one keep draft order.
+  // Moves pick a to an empty spot at `pos`, or swaps picks a and b: exactly those two change places, nobody else moves.
+  function courtMove(a, pos, b) {
+    const D = S.D, P = D.picks; if (D.busy || !P[a] || (b != null && (!P[b] || b === a))) return false;
+    normSlots(D);
+    const as = E.assign(P);
+    if (b != null && as[a] === as[b]) { const t = D.slot[a]; D.slot[a] = D.slot[b]; D.slot[b] = t; }   // same position: court and bench trade places
+    else {
+      const arr = b != null ? Core.rearrange(P, a, as[b], b) : Core.rearrange(P, a, pos); if (!arr) { D.mv = null; render(); return false; }
+      const sa = D.slot[a], sb = b != null ? D.slot[b] : courtOrder(D, as)[pos].length;
+      Core.fixPicks(P, arr); D.dirty = true;
+      D.slot[a] = sb; if (b != null) D.slot[b] = sa;
+    }
+    normSlots(D); D.arranged = true; D.mv = null; render(); return true;
+  }
+  function courtOrder(D, as) {
+    const P = D.picks, sl = D.slot || [], by = {}; E.POS.forEach(x => by[x] = []);
+    P.forEach((p, i) => by[as[i] || E.eligible(p)[0]].push(i));
+    E.POS.forEach(x => by[x].sort((a, b) => (sl[a] || 0) - (sl[b] || 0) || a - b));
+    const out = {}; E.POS.forEach(x => out[x] = by[x].map(i => P[i]));
+    return out;
+  }
+  function normSlots(D) {
+    const P = D.picks; if (!P.length) { D.slot = []; return; }
+    const by = courtOrder(D, E.assign(P) || P.map(p => E.eligible(p)[0])), sl = new Array(P.length).fill(0);
+    E.POS.forEach(x => by[x].forEach((p, k) => { sl[P.indexOf(p)] = k; }));
+    D.slot = sl;
+  }
+  // The draft court's starters (one per position), used as the opening lineup when the player arranged the court himself.
+  function courtFive(D) {
+    const by = courtOrder(D, E.assign(D.picks) || []), five = E.POS.map(x => by[x][0] ? D.picks.indexOf(by[x][0]) : -1);
+    return five.every(i => i >= 0) ? five : null;
+  }
   function rosterPanel() {
     const D = S.D, P = D.picks;
     const as = P.length ? E.assign(P) : [];
-    const byPos = {}; E.POS.forEach(x => byPos[x] = []);
-    P.forEach((p, i) => { byPos[as[i] || E.eligible(p)[0]].push(p); });
+    const byPos = courtOrder(D, as);
     const vis = !S.hard || S.revealed;
     const mover = D.mv != null && P[D.mv] ? P[D.mv] : null, moverPos = mover ? as[D.mv] : null;
     const sp = !mover && D.phase === 'choose' && D.sel != null && (!APP || D.placing) ? D.cur.players[D.sel] : null;
     const fp = sp ? fitPositions(sp) : [];
     const mvT = mover ? Core.origElig(mover).filter(x => x !== moverPos) : [];
     const stOf = pos => !sp ? '' : (fp.includes(pos) ? (D.selPos === pos ? 'pick' : 'ok') : 'lock');
-    const alts = p => Core.origElig(p).filter(x => x !== as[P.indexOf(p)]).length > 0;
+    const alts = p => { const i = P.indexOf(p); return Core.origElig(p).filter(x => x !== as[i]).length > 0 || (byPos[as[i]] || []).length > 1; };
     let nT = 0;   // spots the player being moved can go to
     const cell = (pos, k) => {
       const p = byPos[pos][k], pi = p ? P.indexOf(p) : -1;
@@ -642,7 +690,7 @@
         // While a player is being moved, only the places he can really go light up; everyone else is dimmed (tapping one moves him instead).
         if (p) {
           if (pi === D.mv) return spotHtml(pos, p, 'mv', null, k === 1, pi);
-          if (mvT.includes(pos) && Core.origElig(p).includes(moverPos) && Core.rearrange(P, D.mv, pos, pi)) { nT++; return spotHtml(pos, p, 'swap', null, k === 1, pi); }
+          if (pos === moverPos || (mvT.includes(pos) && Core.origElig(p).includes(moverPos) && Core.rearrange(P, D.mv, pos, pi))) { nT++; return spotHtml(pos, p, 'swap', null, k === 1, pi); }
           return spotHtml(pos, p, alts(p) ? 'other' : 'dim', null, k === 1, pi);
         }
         const free = mvT.includes(pos) && byPos[pos].length === k && Core.rearrange(P, D.mv, pos);
@@ -780,7 +828,8 @@
   function resumeHtml() {
     const msg = S.restoreMsg ? `<p class="note rsmsg">${esc(S.restoreMsg)}</p>` : '';
     if (!resumable()) return msg;
-    return `${msg}<button class="btn amb go rsbtn" data-a="resumerun" ${S.restoring ? 'disabled' : ''}>Resume ${resumeStage() === 'draft' ? 'draft' : 'season'}</button>`;
+    const rcomp = S.run ? S.runCfg && S.runCfg.comp : S.stored && S.stored.comp, lg = COMPS[rcomp] ? COMPS[rcomp].name + ' ' : '';
+    return `${msg}<button class="btn amb go rsbtn" data-a="resumerun" ${S.restoring ? 'disabled' : ''}>Resume ${lg}${resumeStage() === 'draft' ? 'draft' : 'season'}</button>`;
   }
   function appMenu() {
     const runs = (S.runs || []).filter(r => (r.comp || 'nba') === S.comp);
@@ -788,7 +837,7 @@
     return `<div class="am">
       <div class="comps seg" id="comps">${Object.values(COMPS).map(c => `<button class="${S.comp === c.id ? 'on' : ''}" data-a="comp" data-v="${c.id}">${c.name}</button>`).join('')}</div>
       ${resumeHtml()}
-      <div class="am-hero"><div class="am-t">Draft 10. Coach them to <em>${RL().games}-0</em>.</div>
+      <div class="am-hero"><div class="am-t">Draft 10.<br>Coach them to <em style="white-space:nowrap">${RL().games}-0</em>.</div>
         <div class="am-s">${S.acct ? (best ? 'Your best: <b class="led">' + best.w + '-' + best.l + '</b> &middot; ' + esc(trRes(best.res)) : 'No saved seasons yet.') : 'Guest: results are not saved.'}</div></div>
       <section class="am-sec"><div class="eyebrow">Era <span class="led num" id="yrtxt">${S.from === CF().minY && S.to === CF().maxY ? 'All-Time' : S.from + ' &ndash; ' + S.to}</span></div>
         <div class="am-eras" id="presets" style="grid-template-columns:repeat(${CF().presets.length === 4 ? 4 : 3},minmax(0,1fr))">${CF().presets.map(p => `<button class="et ${S.from === p[1] && S.to === p[2] ? 'on' : ''}" data-a="preset" data-f="${p[1]}" data-t="${p[2]}"><b>${p[0]}</b><span>${p[1]}&ndash;${p[2]}</span></button>`).join('')}</div>
@@ -874,23 +923,41 @@
     return res;
   }
   const tacticSec = (title, tbl, cur, act, F) => `<div class="tsec"><div class="th">${title}</div><div class="chips">${Object.keys(tbl).map(k => { const f = F && F.fit[k]; return `<button class="chip ${cur === k ? 'on' : ''}${f && f.rec ? ' best' : ''}${f && f.weak ? ' weak' : ''}" data-a="${act}" data-v="${k}">${Array.isArray(tbl[k]) ? tbl[k][0] : tbl[k]}</button>`; }).join('')}</div><div class="td">${Array.isArray(tbl[cur]) ? esc(tbl[cur][1]) : esc(AUTO_D[cur])}${F && F.fit[cur] && (F.fit[cur].rec || F.fit[cur].weak) ? ` <b class="fitnote ${F.fit[cur].rec ? 'yes' : 'no'}">${F.fit[cur].rec ? 'Best fit.' : 'Poor fit.'}</b> ${esc(F.fit[cur].why)}` : ''}</div></div>`;
+  const lviewSeg = () => `<div class="seg lview"><button class="${S.lview !== 'court' ? 'on' : ''}" data-a="lview" data-v="list">List</button><button class="${S.lview === 'court' ? 'on' : ''}" data-a="lview" data-v="court">Court</button></div>`;
+  // Lineup court: a and b trade places. A starter and a bench player swap roles; two starters swap spots on the court.
+  function lineupSwap(a, b) {
+    const plan = S.plan, on = plan.starters, ka = on.indexOf(a), kb = on.indexOf(b);
+    if (a === b || (ka < 0 && kb < 0)) return false;
+    if (ka >= 0 && kb >= 0) { on[ka] = b; on[kb] = a; }
+    else if (ka >= 0) on[ka] = b; else on[kb] = a;
+    return true;
+  }
   function appCoach(prep) {
     const P = S.user.players, plan = S.plan, tot = plan.mins.reduce((a, b) => a + b, 0), F = fitOf(), tab = S.ctab || 'lineup';
     const rep = Report.analyze(P, S.pool, poolKey());
     const top = prep ? `<div class="cp-top"><input type="text" id="tname" value="${esc(S.teamName)}" maxlength="24" aria-label="Team name"><div class="cp-sum"><span><b>${teamAvg()}</b>Overall</span>${rep && !rep.partial ? `<span><b>${rep.wins}</b>Proj. wins</span>` : ''}</div></div>` : '';
     const seg = `<div class="seg cp-tabs">${[['lineup', 'Lineup'], ['minutes', 'Minutes'], ['tactics', 'Tactics'], ['report', 'Report']].map(([k, n]) => `<button class="${tab === k ? 'on' : ''}" data-a="ctab" data-v="${k}">${n}</button>`).join('')}</div>`;
     let body = '';
-    if (tab === 'lineup') {
+    if (tab === 'lineup' && S.lview === 'court') {
+      const sel = S.lsel, on = plan.starters, bench = P.map((_, i) => i).filter(i => !on.includes(i));
+      const st = i => sel == null ? '' : i === sel ? 'mv' : (on.includes(i) !== on.includes(sel) || on.includes(i)) ? 'swap' : 'other';
+      const spot = (i, k) => { const p = P[i], b = k == null;
+        return `<button class="spot filled ${b ? 'onbench' : 'oncourt'} ${st(i)}" ${b ? '' : `style="left:${SPOT[E.POS[k]][0]}%;top:${SPOT[E.POS[k]][1]}%"`} data-a="lnsel" data-i="${i}" data-drag="ln:${i}" data-drop="ln:${i}" aria-label="${esc(p.name)}">${avatar(p.name, p.fromTm, b ? 54 : 64, dp(p), p.pos, p.fromSeason)}<span class="nm">${esc(shortName(p.name))}</span><span class="pp"><span class="pl">${esc(p.slot)}</span><span class="ovr ${ovrCls(dp(p))}">${dp(p)}</span></span>${injOf(i) ? '<span class="lninj">Out ' + injOf(i) + '</span>' : ''}</button>`; };
+      const hint = sel == null ? 'Tap a player, then the player he should swap with. You can also drag one onto the other.' : `<b>${esc(P[sel].name)}</b> selected. Tap a glowing player to swap them, or tap him again to cancel.`;
+      body = `${lviewSeg()}<div class="panel courtp lncourt"><div class="eyebrow">Starting five</div><div class="court">${COURT_SVG}${on.map((i, k) => spot(i, k)).join('')}</div>
+        <div class="bench-h"><span>Bench</span></div><div class="bench lnbench">${bench.map(i => `<div class="bslot">${spot(i, null)}</div>`).join('')}</div>
+        <div class="note courthint">${hint}</div></div>`;
+    } else if (tab === 'lineup') {
       const five = plan.starters.map((pi, k) => {
         const p = P[pi];
         return `<button class="strow" data-a="pickstarter" data-k="${k}"><span class="sl">${esc(p.slot)}</span><span class="stw">${crest(p.fromTm, 30)}<span class="stn"><b>${esc(sn(p.name))}</b><small>${p.fromSeason} ${esc(p.fromTm)}${injOf(pi) ? ' &middot; out ' + injOf(pi) : ''}</small></span></span><span class="ovr ${ovrCls(dp(p))}">${dp(p)}</span><span class="stc" aria-hidden="true"></span></button>`;
       }).join('');
-      body = `<div class="eyebrow">Starting five <span class="eh">tap a player to swap</span></div><div class="five2">${five}</div>
+      body = `${lviewSeg()}<div class="eyebrow">Starting five <span class="eh">tap a player to swap</span></div><div class="five2">${five}</div>
         <div class="note" style="margin-top:12px">Your starters open every game. Set how long each player plays on the Minutes tab.</div>`;
     } else if (tab === 'minutes') {
       const rows = P.map((p, i) => `<div class="rrow"><div class="rtop">${crest(p.fromTm, 22)}<b>${esc(sn(p.name))}</b><span class="pill">${esc(p.slot)}</span>${plan.starters.includes(i) ? '<span class="pill st">Starter</span>' : ''}${injOf(i) ? '<span class="inj">Out ' + injOf(i) + '</span>' : ''}<span class="ovr ${ovrCls(dp(p))}">${dp(p)}</span></div>
         <div class="mstep"><button class="mb" data-a="minstep" data-i="${i}" data-d="-1" aria-label="Less minutes for ${esc(p.name)}">&minus;</button><div class="mbar"><i id="mb${i}" style="width:${Math.round(100 * plan.mins[i] / RL().maxMin)}%"></i><span class="num mv" id="m${i}">${plan.mins[i]} min</span></div><button class="mb" data-a="minstep" data-i="${i}" data-d="1" aria-label="More minutes for ${esc(p.name)}">+</button></div></div>`).join('');
-      body = `<div class="mtotal sticky ${tot === RL().mins ? 'ok' : ''}" id="mtotbox"><span>Total target minutes</span><b class="num"><span id="mtot">${tot}</span> / ${RL().mins}</b></div>
+      body = `<div class="mtotal sticky ${tot === RL().mins ? 'ok' : tot > RL().mins ? 'over' : ''}" id="mtotbox"><span>Total target minutes</span><b class="num"><span id="mtot">${tot}</span> / ${RL().mins}</b></div>
         <div class="rlist">${rows}</div>
         <div class="note">Tap + or - to change by one minute, or hold to go faster. Targets steer automatic substitutions. In close late-game situations your best players stay on regardless.</div>
         <div style="margin-top:10px"><button class="btn sm" data-a="resetplan">Reset rotation to recommended</button></div>`;
@@ -906,9 +973,9 @@
     const L = S.L, r = L.rec[0], tab = S.htab || 'games';
     const tabs = list => `<div class="seg cp-tabs">${list.map(([k, n]) => `<button class="${tab === k ? 'on' : ''}" data-a="htab" data-v="${k}">${n}</button>`).join('')}</div>`;
     if (L.phase === 'seasonDone') {
-      return `<div class="panel hubh" style="text-align:center"><div class="muted" style="font-family:var(--display);letter-spacing:.14em;text-transform:uppercase">Regular season complete</div><div class="rec led num">${r.w}&ndash;${r.l}</div>${r.l === 0 ? '<h2 style="color:var(--good)">Undefeated. ' + L.R.games + '-0.</h2>' : ''}<p class="note">Conference seed: ${LG.standings(L).filter(x => x.conf === L.conf[0]).findIndex(x => x.i === 0) + 1}</p></div>
+      return `<div class="sdone"><div class="panel hubh" style="text-align:center"><div class="muted" style="font-family:var(--display);letter-spacing:.14em;text-transform:uppercase">Regular season complete</div><div class="rec led num">${r.w}&ndash;${r.l}</div>${r.l === 0 ? '<h2 style="color:var(--good)">Undefeated. ' + L.R.games + '-0.</h2>' : ''}<p class="note">Conference seed: ${LG.standings(L).filter(x => x.conf === L.conf[0]).findIndex(x => x.i === 0) + 1}</p></div>
         <div class="note" style="text-align:center;margin:12px 0">Awards, the standings and your stats are in the bar below.</div>
-        <button class="btn pri" style="width:100%;min-height:54px;font-size:20px" data-a="startpo">Start playoffs</button>`;
+        <button class="btn pri" style="width:100%;min-height:54px;font-size:20px" data-a="startpo">Start playoffs</button></div>`;
     }
     const g = LG.nextUserGame(L), o = oppSummary(g.opp);
     return `${injBar()}<div class="panel hubh"><div class="row" style="justify-content:space-between;align-items:flex-end;flex-wrap:nowrap"><div><div class="muted" style="font-family:var(--display);letter-spacing:.12em;text-transform:uppercase;font-size:13px">${esc(S.teamName)} &middot; game ${L.day + 1} of ${L.R.games}</div><div class="rec led num">${r.w}&ndash;${r.l}</div></div>
@@ -950,7 +1017,7 @@
         <div class="panel"><div class="eyebrow">Starting five</div><div class="five">${five}</div></div>
         <div class="panel" style="margin-top:16px"><div class="eyebrow">Rotation and minutes</div>
           <div class="tw"><table class="rot-t"><tr><th>Player</th><th>Slot</th><th class="r">OVR</th><th class="r">PTS</th><th class="r">REB</th><th class="r">AST</th><th>Target minutes</th></tr>${rows}</table></div>
-          <div class="mtotal ${tot === RL().mins ? 'ok' : ''}"><span>Total target minutes</span><b class="num"><span id="mtot">${tot}</span> / ${RL().mins}</b></div>
+          <div class="mtotal ${tot === RL().mins ? 'ok' : tot > RL().mins ? 'over' : ''}"><span>Total target minutes</span><b class="num"><span id="mtot">${tot}</span> / ${RL().mins}</b></div>
           <div class="note">Targets steer automatic substitutions. In close late-game situations your best players stay on regardless.</div>
           <div style="margin-top:10px"><button class="btn sm" data-a="resetplan">Reset rotation to recommended</button></div></div>
       </div>
@@ -1669,25 +1736,32 @@
     sc.style.setProperty('--ftd', Math.round(u * 0.8) + 'ms');
     order.forEach((mk, k) => {
       const kind = mk ? 'make' : (ctHash(idx, k + 70) < 0.5 ? 'miss' : 'miss2');
-      ct.tm.push(setTimeout(() => {
+      ctLater(ct, () => {
         lab.textContent = nm + ' · free throw ' + (k + 1) + ' of ' + e.n;
         sc.setAttribute('class', 'ftsc'); net.setAttribute('class', 'ftnet'); rims.forEach(r => r.setAttribute('class', 'ftrim' + (r.classList.contains('ftfront') ? ' ftfront' : ''))); big.textContent = ''; big.className = 'ftbig'; void sc.getBoundingClientRect();
         sc.setAttribute('class', 'ftsc go ' + kind);
-      }, k * u + 60));
-      ct.tm.push(setTimeout(() => {
+      }, k * u + 60);
+      ctLater(ct, () => {
         if (mk) { net.setAttribute('class', 'ftnet swish'); box.classList.add('good'); setTimeout(() => box.classList.remove('good'), 450); } else rims.forEach(r => r.setAttribute('class', 'ftrim shake' + (r.classList.contains('ftfront') ? ' ftfront' : '')));
         dots[k].className = mk ? 'ok' : 'no'; big.textContent = mk ? 'Good' : 'No good'; big.className = 'ftbig ' + (mk ? 'ok' : 'no');
-      }, k * u + Math.round(u * 0.62)));
+      }, k * u + Math.round(u * 0.62));
     });
     const total = e.n * u + 420;
-    ct.tm.push(setTimeout(() => { box.className = 'ctft'; }, total));
+    ctLater(ct, () => { box.className = 'ctft'; }, total);
     return total;
+  }
+  // Court animation steps are timed records, so a speed change can re-time the steps that have not started yet.
+  function ctLater(ct, fn, ms) { const r = { fn, due: Date.now() + ms, done: false }; r.id = setTimeout(() => { r.done = true; fn(); }, ms); ct.tm.push(r); }
+  function ctClear(ct) { ct.tm.forEach(r => clearTimeout(r.id)); ct.tm = []; }
+  function ctRescale(ct, k) {
+    const now = Date.now();
+    ct.tm.forEach(r => { if (r.done) return; clearTimeout(r.id); const w = Math.max(0, Math.round((r.due - now) * k)); r.due = now + w; r.id = setTimeout(() => { r.done = true; r.fn(); }, w); });
   }
   // Draws the new events and returns { total, lead } in ms: how long the animation takes, and when the result (score, feed) should show.
   function courtFeed(evs, base, full, dtMs) {
     const live = S.live, ct = live.ct, none = { total: 0, lead: 0 }; if (!ct || !ct.on || !document.getElementById('ctDots')) return none;
     if (!evs.length) { ctSync(); return none; }
-    ct.tm.forEach(clearTimeout); ct.tm = [];
+    ctClear(ct);
     const ftb = document.getElementById('ctft'); if (ftb) ftb.className = 'ctft';
     ctSync();
     const spd = live.speed || 1, batch = full || evs.length > 4, relevant = ['make', 'miss', 'block', 'reb', 'tov', 'foul', 'out', 'sub', 'qend'], list = [], skip = Math.max(0, evs.length - 70);
@@ -1712,13 +1786,14 @@
       if (it.ft) { const tt = (() => { const d = ctFT(it.ft, it.idx); return d; })(); at += tt; lead = at; continue; }
       for (const s of it.plan) {
         const ms = Math.max(60, Math.round(s.f / spd)), t0 = Math.round(at);
-        ct.tm.push(setTimeout(() => {
+        ctLater(ct, () => {
           if (!S.live || S.live.ct !== ct) return;
-          ctSync(); ctApply(s.dots, ms, s.act, s.lin ? 'linear' : null); ctBall(s.ball, s.bms ? Math.min(ms, Math.round(s.bms / spd)) : ms, s.lin && !s.bms ? 'linear' : null);
+          const sp = S.live.speed || 1, m2 = Math.max(60, Math.round(s.f / sp));   // the speed now, which may have changed since this was planned
+          ctSync(); ctApply(s.dots, m2, s.act, s.lin ? 'linear' : null); ctBall(s.ball, s.bms ? Math.min(m2, Math.round(s.bms / sp)) : m2, s.lin && !s.bms ? 'linear' : null);
           if (s.trail) ctTrail(s.trail[0], s.trail[1]);
           if (s.pop) ctPop(s.pop[0], s.pop[1], s.pop[2]);
           if (s.rim) ctNet(s.rim);
-        }, t0));
+        }, t0);
         at += ms;
         if (s.mark || s.rim || s.pop) lead = at;
       }
@@ -1784,6 +1859,7 @@
     const now = Date.now(), k = old / nw;
     const c = live.cl; if (c) { const v = shownClock(); live.speed = nw; startClock(v, c.to, 0); } else live.speed = nw;
     if (live.playing && live.timer && live.tDue) { clearTimeout(live.timer); const w = Math.round(Math.max(0, live.tDue - now) * k); live.tDue = now + w; live.timer = setTimeout(loop, w); }
+    if (live.ct && live.ct.tm.length) ctRescale(live.ct, k);
     if (live.defer && live.dDue) { clearTimeout(live.defer); const w = Math.round(Math.max(0, live.dDue - now) * k); live.dDue = now + w; live.defer = setTimeout(deferDone, w); }
   }
   function simUntil(cond) {
@@ -2008,8 +2084,17 @@
       go('menu');
     },
     leaverun() { closeModal(); S.sheet = null; if (['draft', 'prep', 'coach', 'hub', 'trade', 'po'].includes(S.screen)) S.resume = S.screen === 'trade' ? 'hub' : S.screen; go('menu'); },
-    resumerun() {
-      if (S.run && S.resume && S.D) { const r = S.resume; S.resume = null; go(r); return; }
+    async resumerun() {
+      if (S.run && S.resume && S.D) {
+        // the menu may have been switched to another league, era or mode since the run was left: put the run's own settings back
+        const rc = S.runCfg, r = S.resume;
+        if (rc && (rc.comp !== S.comp || rc.from !== S.from || rc.to !== S.to || rc.hard !== S.hard)) {
+          if (S.restoring) return; S.restoring = true;
+          try { S.comp = rc.comp; await ensureData(); } finally { S.restoring = false; }
+          S.from = rc.from; S.to = rc.to; S.hard = rc.hard; setPool(); loadProfile(true);
+        }
+        S.resume = null; go(r); return;
+      }
       if (storedUsable()) restoreRun();
     },
     profile() { if (S.screen === 'game') { locked(); return; } if (S.screen !== 'profile') S.back = S.screen; go('profile'); },
@@ -2025,7 +2110,8 @@
         const r = await SL.login({ provider: 'google', options: {} });
         const idToken = r && r.result && r.result.idToken;
         if (!idToken) throw new Error('no token');
-        await api('/api/auth/native', { method: 'POST', body: JSON.stringify({ idToken }) });
+        const r2 = await api('/api/auth/native', { method: 'POST', body: JSON.stringify({ idToken }) });
+        devKey(r2 && r2.device);
         await initAccount();
         // back to a clean home screen: close every sheet and overlay, whatever page the sign-in started from
         closeModal(); S.sheet = null;
@@ -2039,6 +2125,14 @@
     ctab(d) { S.ctab = d.v; render(); window.scrollTo(0, 0); },
     htab(d) { S.htab = d.v; render(); },
     hsheet(d) { if (!['hub', 'po', 'end'].includes(S.screen)) return; S.sheet = d.v ? 'h_' + d.v : null; refreshSheet(); renderTabs(); },
+    lview(d) { S.lview = d.v; S.lsel = null; try { localStorage.setItem('ps_lview', d.v); } catch (e) { } render(); },
+    lnsel(d) {
+      const i = +d.i;
+      if (S.lsel == null || S.lsel === i) { S.lsel = S.lsel === i ? null : i; render(); return; }
+      const a = S.lsel; S.lsel = null;
+      if (!lineupSwap(a, i)) S.lsel = i;   // two bench players: select the new one instead
+      render();
+    },
     pickstarter(d) { S.pickK = +d.k; S.sheet = 'starter'; refreshSheet(); },
     setstarter(d) {
       const k = S.pickK, v = +d.i, plan = S.plan, cur = plan.starters.indexOf(v);
@@ -2101,6 +2195,7 @@
         return;
       }
       closeModal(); clearRun(); S.restoreMsg = null; newDraft(); S.D.refs = [];
+      S.runCfg = { comp: S.comp, hard: S.hard, from: S.from, to: S.to };
       if (S.acct) {                               // signed in: the draft lives on the server so results can be verified
         S.starting = true;
         try {
@@ -2148,8 +2243,8 @@
     report() { S.sheet = 'report'; refreshSheet(); },
     mvsel(d) { const D = S.D, i = +d.i; if (!D.picks[i] || D.busy) return; D.mv = i; render(); },
     mvcancel() { S.D.mv = null; render(); },
-    mvto(d) { const D = S.D; if (D.mv == null) return; const arr = Core.rearrange(D.picks, D.mv, d.v); if (!arr) return; Core.fixPicks(D.picks, arr); D.dirty = true; D.mv = null; render(); },
-    mvswap(d) { const D = S.D; if (D.mv == null) return; const arr = Core.rearrange(D.picks, D.mv, E.assign(D.picks)[+d.i], +d.i); if (!arr) return; Core.fixPicks(D.picks, arr); D.dirty = true; D.mv = null; render(); },
+    mvto(d) { if (S.D.mv != null) courtMove(S.D.mv, d.v, null); },
+    mvswap(d) { if (S.D.mv != null) courtMove(S.D.mv, null, +d.i); },
     place(d) { const D = S.D; if (D.sel == null) return; if (fitPositions(D.cur.players[D.sel]).includes(d.v)) { D.selPos = d.v; render(); } },
     async confirm() {
       const D = S.D; if (D.sel == null || D.phase !== 'choose' || D.busy) return;
@@ -2164,19 +2259,20 @@
         D.busy = false; D.pend = null;
       }
       (D.refs || (D.refs = [])).push([D.cur.id, i]);
-      D.picks.push(np); D.selPos = null; D.dirty = false; D.mv = null; D.placing = false; D.layerMin = false;
+      D.picks.push(np); if (D.slot) { D.slot.push(9); normSlots(D); } D.selPos = null; D.dirty = false; D.mv = null; D.placing = false; D.layerMin = false;
       D.round++; D.sel = null; D.cur = null; D.phase = 'idle'; D.reel = null;
       if (D.round >= 10) {
         S.revealed = true; S.seed = D.id ? seed : newSeed();
-        S.user = E.userTeam(D.picks, S.teamName); S.plan = E.defaultPlan(S.user, RL()); if (APP) S.plan.starters = appBestFive(S.user.players);
+        S.user = E.userTeam(D.picks, S.teamName); S.plan = E.defaultPlan(S.user, RL()); if (APP) S.plan.starters = (D.arranged && courtFive(D)) || appBestFive(S.user.players);
         S.run = 'prep'; go('prep');
       } else render();
     },
-    async logout() { try { await api('/api/auth/logout', { method: 'POST', body: '{}' }); } catch (e) { } if ((S.D && S.D.id && S.run) || (S.stored && S.stored.d.id)) { clearRun(); S.D = null; } S.acct = null; S.prog = null; S.runs = []; applyCosmetics(); renderAcct(); render(); },
+    async logout() { devKey(null); try { await api('/api/auth/logout', { method: 'POST', body: '{}' }); } catch (e) { } if ((S.D && S.D.id && S.run) || (S.stored && S.stored.d.id)) { clearRun(); S.D = null; } S.acct = null; S.prog = null; S.runs = []; applyCosmetics(); renderAcct(); render(); },
     async delacct() {
       if (!S.acct) return;
       if (!window.confirm('Delete your account and all saved seasons? This cannot be undone.')) return;
       try { await api('/api/me', { method: 'DELETE' }); } catch (e) { return; }
+      devKey(null);
       if ((S.D && S.D.id && S.run) || (S.stored && S.stored.d.id)) { clearRun(); S.D = null; }
       S.acct = null; S.prog = null; S.runs = []; applyCosmetics(); renderAcct(); render();
     },
@@ -2317,7 +2413,41 @@
     if (S.G.over) return;
     if (S.live.playing) ACTIONS.pause(); else ACTIONS.resume();
   });
+  // Drag and drop for players (draft court and lineup court). A short tap stays a tap; a drag of 10px or more picks the player up.
+  let drag = null, dragJust = 0;
+  const dropAt = (x, y) => { const el = document.elementFromPoint(x, y); return el && el.closest ? el.closest('[data-drop]') : null; };
+  function dragEnd(e, ok) {
+    const d = drag; drag = null; if (!d || !d.on) return;
+    document.body.classList.remove('dragging'); d.el.classList.remove('dragsrc'); if (d.gh) d.gh.remove();
+    document.querySelectorAll('.dropov').forEach(x => x.classList.remove('dropov'));
+    dragJust = Date.now();
+    const t = ok ? dropAt(e.clientX, e.clientY) : null; if (!t || t === d.el) return;
+    const [k, a] = d.el.dataset.drag.split(':'), [k2, b] = t.dataset.drop.split(':');
+    if (k === 'dc' && S.screen === 'draft' && S.D) { S.D.mv = null; if (k2 === 'dc') courtMove(+a, null, +b); else if (k2 === 'dp') courtMove(+a, b, null); }
+    else if (k === 'ln' && k2 === 'ln' && S.plan) { S.lsel = null; lineupSwap(+a, +b); render(); }
+  }
+  document.addEventListener('pointerdown', e => {
+    const el = e.target.closest && e.target.closest('[data-drag]'); if (!el || (e.button != null && e.button > 0)) return;
+    drag = { el, x: e.clientX, y: e.clientY, id: e.pointerId, on: false };
+  });
+  document.addEventListener('pointermove', e => {
+    const d = drag; if (!d || e.pointerId !== d.id) return;
+    if (!d.on) {
+      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 10) return;
+      d.on = true; const r = d.el.getBoundingClientRect(); d.w = r.width; d.h = r.height;
+      d.gh = d.el.cloneNode(true); d.gh.className += ' dragghost'; d.gh.removeAttribute('style'); d.gh.removeAttribute('data-drop');
+      Object.assign(d.gh.style, { position: 'fixed', left: '0', top: '0', width: r.width + 'px', margin: '0', zIndex: 80, pointerEvents: 'none', transform: 'none' });
+      document.body.appendChild(d.gh); d.el.classList.add('dragsrc'); document.body.classList.add('dragging');
+    }
+    d.gh.style.transform = `translate(${Math.round(e.clientX - d.w / 2)}px,${Math.round(e.clientY - d.h / 2)}px) scale(1.08)`;
+    const t = dropAt(e.clientX, e.clientY);
+    document.querySelectorAll('.dropov').forEach(x => { if (x !== t) x.classList.remove('dropov'); });
+    if (t && t !== d.el) t.classList.add('dropov');
+  });
+  document.addEventListener('pointerup', e => dragEnd(e, true));
+  document.addEventListener('pointercancel', e => dragEnd(e, false));
   document.addEventListener('click', e => {
+    if (Date.now() - dragJust < 300) { e.preventDefault(); e.stopPropagation(); return; }
     const b = e.target.closest('[data-a]');
     if (!b || b.tagName === 'SELECT' || b.tagName === 'INPUT') return;
     const f = ACTIONS[b.dataset.a]; if (f) f(b.dataset, e);
@@ -2330,13 +2460,16 @@
       plan.starters[k] = v; render();
     }
   });
+  // The team plays RL().mins minutes in total (240 NBA, 200 EuroLeague), so targets cannot add up to more: a player can get at most what is left.
+  const minRoom = i => RL().mins - S.plan.mins.reduce((a, c, k) => a + (k === i ? 0 : c), 0);
   function stepMin(i, d) {
-    const mx = RL().maxMin, v = Math.max(0, Math.min(mx, S.plan.mins[i] + d));
+    const mx = RL().maxMin, cap = Math.max(S.plan.mins[i], Math.min(mx, minRoom(i)));
+    const v = Math.max(0, Math.min(cap, S.plan.mins[i] + d));
     S.plan.mins[i] = v;
     const m = document.getElementById('m' + i), b = document.getElementById('mb' + i), tot = S.plan.mins.reduce((a, c) => a + c, 0);
     if (m) m.textContent = v + ' min'; if (b) b.style.width = Math.round(100 * v / mx) + '%';
     const tt = document.getElementById('mtot'), bx = document.getElementById('mtotbox');
-    if (tt) tt.textContent = tot; if (bx) bx.classList.toggle('ok', tot === RL().mins);
+    if (tt) tt.textContent = tot; if (bx) { bx.classList.toggle('ok', tot === RL().mins); bx.classList.toggle('over', tot > RL().mins); }
   }
   let sdrag = null;
   document.addEventListener('touchstart', e => {
@@ -2369,8 +2502,10 @@
     const t = e.target;
     if (t.id === 'tname') { if (t.value.trim()) S.teamName = t.value; }
     else if (t.dataset && t.dataset.a === 'mins') {
-      S.plan.mins[+t.dataset.i] = +t.value;
-      document.getElementById('m' + t.dataset.i).textContent = t.value;
+      const i = +t.dataset.i, v = Math.max(0, Math.min(+t.value, Math.max(S.plan.mins[i], minRoom(i))));
+      if (v !== +t.value) t.value = v;
+      S.plan.mins[i] = v;
+      document.getElementById('m' + t.dataset.i).textContent = v;
       document.getElementById('mtot').textContent = S.plan.mins.reduce((a, b) => a + b, 0);
     } else if (t.id === 'rf' || t.id === 'rt') {
       let f = +document.getElementById('rf').value, to = +document.getElementById('rt').value;
@@ -2387,6 +2522,7 @@
   }
   ensureData().then(() => {
     Report.setCore(Core, E);
+    try { S.lview = localStorage.getItem('ps_lview') === 'court' ? 'court' : 'list'; } catch (e) { }
     setPool(); readStored(); S.screen = 'menu'; render(); initAccount();
     setTimeout(() => { Object.values(COMPS).forEach(c => { if (!S.cache[c.id]) fetch(c.file).then(r => r.json()).then(D => { if (!S.cache[c.id]) S.cache[c.id] = Core.mkTeams(D); }).catch(() => { }); }); }, 2500);
   }).catch(err => { app.innerHTML = '<div class="loading">Could not load data: ' + esc(err.message) + '</div>'; });
