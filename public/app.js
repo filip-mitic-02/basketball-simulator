@@ -229,6 +229,7 @@
     const eq = S.prog && S.prog.equipped, st = document.body.style, c = eqItem(eq, 'court').css, fr = eqItem(eq, 'frame').css.c;
     st.setProperty('--cc-bg', c.bg); st.setProperty('--cc-line', c.line);
     if (fr) { st.setProperty('--frm', fr); document.body.dataset.frame = '1'; } else { st.removeProperty('--frm'); delete document.body.dataset.frame; }
+    if (eqItem(eq, 'court').id !== PG.DEFAULTS.court) document.body.dataset.court = '1'; else delete document.body.dataset.court;
   }
   function setProg(p) { S.prog = p; applyCosmetics(); renderAcct(); }
   function renderAcct() {
@@ -387,6 +388,7 @@
         SE.planJ = JSON.stringify(Core.planOf(SE.plan));   // the plan the log ends with; a different current plan gets logged before the next game
         if (st.plan && Core.validPlan(st.plan, SE.user.players.length, SE.L.R)) Object.assign(SE.plan, Core.planOf(st.plan));
         S.SE = SE; S.L = SE.L; S.user = SE.user; S.plan = SE.plan;
+        S.poSeen = {}; if (SE.L.po) for (let ri = 0; ri < SE.L.po.round; ri++) S.poSeen[ri] = 1;   // series already won before the app was closed
         S.run = 'season'; S.stored = null; persist(); routeByPhase();
       }
       if (note) document.body.insertAdjacentHTML('beforeend', `<div class="modal"><div class="box"><h2>Welcome back</h2><p>${esc(note)}</p><div class="ctrl"><button class="btn pri" data-a="closemodal">Continue</button></div></div></div>`);
@@ -629,6 +631,8 @@
     const dz = S.screen === 'draft' && S.D && !S.D.placing ? `data-drop="dp:${pos}:${bench ? 1 : 0}"` : '';
     return `<button class="spot empty ${tag} ${st}" ${pos0} ${act} ${dz} aria-label="${pos} ${bench ? 'bench' : 'starter'} spot"><span class="ring">${emptyJersey(pos, sz)}</span><span class="pp"><span class="pl dim">${bench ? 'Bench' : 'Starter'}</span></span></button>`;
   }
+  // Long club names: smaller type instead of breaking a word in the middle (SUPERSONIC/S)
+  const nameLen = n => { const w = Math.max(...String(n).split(/\s+/).map(x => x.length)); return w >= 13 ? 'lw2' : w >= 10 ? 'lw1' : ''; };
   const COURT_SVG = `<svg class="court-art" viewBox="0 0 500 520" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c2a40"/><stop offset="1" stop-color="#121b2b"/></linearGradient></defs>
     <rect x="6" y="6" width="488" height="508" rx="10" fill="url(#wood)" stroke="#3b4e6e" stroke-width="3"/>
     <g fill="none" stroke="#6f86ad" stroke-width="2.4" opacity=".8">
@@ -730,7 +734,7 @@
     const D = S.D;
     D.rep = Report.analyze(D.picks, S.pool, poolKey());
     const t = D.phase === 'choose' ? D.cur : D.reel;
-    const reel = `<div class="reelbox ${D.phase === 'spinning' ? 'spin' : ''} ${D.landed ? 'land' : ''} ${D.fx ? 'fx' : ''}" id="reelbox" style="${t ? clubStyle(t.tm) : ''}"><div id="reelC">${t ? crest(t.tm, 54) : ''}</div><div class="t"><small>Team</small><div class="v" id="reelT">${t ? esc(t.name) : 'Spin to start'}</div></div><div class="y led num" id="reelY">${t ? t.season : '----'}</div></div>`;
+    const reel = `<div class="reelbox ${D.phase === 'spinning' ? 'spin' : ''} ${D.landed ? 'land' : ''} ${D.fx ? 'fx' : ''}" id="reelbox" style="${t ? clubStyle(t.tm) : ''}"><div id="reelC">${t ? crest(t.tm, 54) : ''}</div><div class="t"><small>Team</small><div class="v ${t ? nameLen(t.name) : ''}" id="reelT">${t ? esc(t.name) : 'Spin to start'}</div></div><div class="y led num" id="reelY">${t ? t.season : '----'}</div></div>`;
     const acts = D.phase === 'choose'
       ? `<div class="actions"><button class="btn pri" data-a="confirm" ${D.sel == null ? 'disabled' : ''}>Draft player</button>
          <button class="btn ghost" data-a="respin" ${D.skips <= 0 ? 'disabled' : ''}>Re-spin &middot; ${D.skips} left</button>
@@ -872,7 +876,7 @@
         : rs.slice(0, 30).map(r => rkRow('', esc(trRes(r.res)), (r.hard ? 'Hard' : 'Normal') + ' &middot; ' + esc(r.eraLabel || ''), r.w + '-' + r.l, r.score)).join('');
     } else {
       list = !S.board.length ? '<p class="note">No entries yet. Finish a season to get on the board.</p>'
-        : S.board.map((b, i) => rkRow(i + 1, `<span style="${fxStyle(b.fx)}">${esc(b.name)}</span>`, esc(trRes(b.res)) + (b.hard ? ' &middot; Hard' : ''), b.w + '-' + b.l, b.score)).join('');
+        : S.board.map((b, i) => rkRow(i + 1, `<span style="${fxStyle(b.fx)}">${esc(b.name)}</span>${titleOf(b.title) ? `<span class="lttl">${esc(titleOf(b.title))}</span>` : ''}`, esc(trRes(b.res)) + (b.hard ? ' &middot; Hard' : ''), b.w + '-' + b.l, b.score)).join('');
     }
     return `<div class="am">
       <div class="comps seg" id="comps">${Object.values(COMPS).map(c => `<button class="${S.comp === c.id ? 'on' : ''}" data-a="comp" data-v="${c.id}">${c.name}</button>`).join('')}</div>
@@ -918,7 +922,7 @@
     D.rep = Report.analyze(D.picks, S.pool, poolKey());
     const sp = D.phase === 'choose' && D.sel != null ? D.cur.players[D.sel] : null, vis = statsVisible();
     const placing = !!(sp && D.placing), t = D.phase === 'choose' ? D.cur : D.reel;
-    const reel = `<div class="reelbox ${D.phase === 'spinning' ? 'spin' : ''} ${D.landed ? 'land' : ''} ${D.fx ? 'fx' : ''}" id="reelbox" style="${t ? clubStyle(t.tm) : ''}"><div id="reelC">${t ? crest(t.tm, 54) : ''}</div><div class="t"><small>Team</small><div class="v" id="reelT">${t ? esc(t.name) : 'Spin to start'}</div></div><div class="y led num" id="reelY">${t ? t.season : '----'}</div></div>`;
+    const reel = `<div class="reelbox ${D.phase === 'spinning' ? 'spin' : ''} ${D.landed ? 'land' : ''} ${D.fx ? 'fx' : ''}" id="reelbox" style="${t ? clubStyle(t.tm) : ''}"><div id="reelC">${t ? crest(t.tm, 54) : ''}</div><div class="t"><small>Team</small><div class="v ${t ? nameLen(t.name) : ''}" id="reelT">${t ? esc(t.name) : 'Spin to start'}</div></div><div class="y led num" id="reelY">${t ? t.season : '----'}</div></div>`;
     const dots = '<div class="dots" aria-label="Pick ' + Math.min(D.round + 1, 10) + ' of 10">' + Array.from({ length: 10 }, (_, k) => `<i class="${k < D.round ? 'd' : k === D.round ? 'c' : ''}"></i>`).join('') + '</div>';
     const chips = D.phase === 'choose' ? `<div class="rsp"><button class="rsp-b" data-a="respin" ${D.skips <= 0 ? 'disabled' : ''}>${IC_RS}<span><b>Re-spin</b><small>${D.skips} left</small></span></button>
       ${D.skips <= 0 && (D.bonus || 0) < Core.MAX_BONUS_SPINS ? `<button class="rsp-b ad" data-a="bonusspin">${IC_CAM}<span><b>Watch ad</b><small>+1 re-spin</small></span></button>` : ''}
@@ -1267,7 +1271,7 @@
   // Android app: leaving a run in progress (logo tap or the system Back button) asks first, so a stray tap cannot lose a draft or a season.
   function askLeave() {
     if (document.querySelector('.modal')) return;
-    document.body.insertAdjacentHTML('beforeend', '<div class="modal"><div class="box"><h2>Leave this run?</h2><p>You can pick it up again from Play, as long as you keep the app open. Starting a new draft replaces it.</p><div class="ctrl"><button class="btn pri" data-a="closemodal">Stay</button><button class="btn" data-a="leaverun">Leave</button></div></div></div>');
+    document.body.insertAdjacentHTML('beforeend', '<div class="modal"><div class="box"><h2>Leave this run?</h2><p>You can pick it up again from Play, even after closing the app. Starting a new draft replaces it.</p><div class="ctrl"><button class="btn pri" data-a="closemodal">Stay</button><button class="btn" data-a="leaverun">Leave</button></div></div></div>');
   }
   // One place decides what Back does. It returns false only when there is nothing left to close (the main menu), and then the native listener exits the app.
   function handleBack() {
@@ -2047,7 +2051,26 @@
   const closeModal = () => document.querySelectorAll('.modal').forEach(m => m.remove());
   function routeByPhase() {
     const ph = S.L.phase;
-    if (['eliminated', 'champion', 'done'].includes(ph)) { S.saved = false; go('end'); } else if (ph === 'playoffs') go('po'); else go('hub');
+    if (['eliminated', 'champion', 'done'].includes(ph)) { S.saved = false; go('end'); } else if (ph === 'playoffs') { go('po'); seriesNews(); } else go('hub');
+  }
+  // A playoff series the user just won: a short summary (games, result, who is next) before the next round.
+  // Losing a series or winning the title ends the season, and the end screen tells that story.
+  function seriesNews() {
+    const L = S.L, po = L.po; if (!po || L.phase !== 'playoffs') return;
+    const seen = S.poSeen || (S.poSeen = {}); let html = '';
+    for (let ri = 0; ri < po.round; ri++) {
+      if (seen[ri]) continue; seen[ri] = 1;
+      const s = (po.rounds[ri] || []).find(x => x.a === 0 || x.b === 0); if (!s || !s.done || s.winner !== 0) continue;
+      const opp = s.a === 0 ? s.b : s.a, w = s.a === 0 ? s.wa : s.wb, l = s.a === 0 ? s.wb : s.wa;
+      const gl = (L.poGames || []).filter(g => g.round === ri).map((g, k) => `<div class="srg ${g.win ? 'w' : 'l'}"><span>Game ${k + 1}</span><span>${g.home ? 'Home' : 'Away'}</span><b class="num">${g.win ? 'W' : 'L'} ${g.us}-${g.them}</b></div>`).join('');
+      const nx = LG.seriesOfUser(L), nopp = nx ? (nx.a === 0 ? nx.b : nx.a) : null;
+      html = `<div class="modal sresm"><div class="box sres"><div class="eyebrow">${LG.roundName(ri, L.R)}</div>
+        <div class="srt">${crest(L.teams[opp].tm, 40)}<div><h2>Series won</h2><div class="srs num">${w}-${l}</div><div class="muted">vs ${esc(L.teams[opp].label)}</div></div></div>
+        <div class="srgl">${gl}</div>
+        ${nopp != null ? `<div class="srnext">Next: <b>${LG.roundName(po.round, L.R)}</b> vs ${esc(L.teams[nopp].label)}</div>` : ''}
+        <div class="ctrl"><button class="btn pri" data-a="closemodal">Continue</button></div></div></div>`;
+    }
+    if (html) { closeModal(); document.body.insertAdjacentHTML('beforeend', html); }
   }
   const FACTS = [
     'Wilt Chamberlain scored 100 points in a single game on March 2, 1962.',
@@ -2326,7 +2349,7 @@
       Object.assign(SE.plan, { starters: S.plan.starters.slice(), mins: S.plan.mins.slice(), tempo: S.plan.tempo, off: S.plan.off, def: S.plan.def, auto: S.plan.auto });
       SE.user.name = SE.user.label = S.teamName;
       S.SE = SE; S.L = SE.L; S.user = SE.user; S.plan = SE.plan; S.saved = false; S.lastRun = null; S.verdict = null;
-      S.run = 'season'; go('hub');
+      S.run = 'season'; S.poSeen = {}; go('hub');
     },
     gotrade() { S.tr = { give: null }; go('trade'); },
     tback() { S.tr = null; go('hub'); },
@@ -2569,5 +2592,5 @@
     setPool(); readStored(); S.screen = 'menu'; render(); initAccount();
     setTimeout(() => { Object.values(COMPS).forEach(c => { if (!S.cache[c.id]) fetch(c.file).then(r => r.json()).then(D => { if (!S.cache[c.id]) S.cache[c.id] = Core.mkTeams(D); }).catch(() => { }); }); }, 2500);
   }).catch(err => { app.innerHTML = '<div class="loading">Could not load data: ' + esc(err.message) + '</div>'; });
-  window.__S = S; window.__dp = dp; window.__xpov = xpOv; window.__render = render;
+  window.__S = S; window.__dp = dp; window.__xpov = xpOv; window.__render = render; window.__setProg = setProg;
 })();

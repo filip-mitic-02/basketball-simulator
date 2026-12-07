@@ -68,7 +68,7 @@ body.app #app{padding:12px 14px}
 .am-mode::after,.am-mode.on::after{display:none}
 .am-minfo{min-height:0}
 .am-minfo:empty{display:none}
-.am .go{min-height:58px;font-size:22px;width:100%;margin-top:auto;flex:none}
+.am .go{min-height:58px;font-size:22px;width:100%;margin-top:10px;flex:none}
 body.app .acct a.btn{text-decoration:none}
 .llist{display:grid;gap:0}
 .lrow{display:grid;grid-template-columns:30px minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:10px 2px;border-bottom:1px solid var(--line)}
@@ -582,3 +582,25 @@ body.app .sb .tn{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:ver
 .spot.swap .nm,.spot.elig .nm{color:var(--amber)!important}
 .spot.swap .pl,.spot.elig .pl{background:var(--amber);color:#0b1220}
 @media(prefers-reduced-motion:reduce){.spot.mvok .ej,.spot.eligx .ej,.spot.swap .avatar,.spot.elig .avatar{animation:none}}
+.lttl{display:block;color:var(--amber);font-family:var(--display);font-size:11px;letter-spacing:.08em;text-transform:uppercase;line-height:1.2;margin-top:1px}
+body.app .reelbox .v{overflow-wrap:normal;word-break:normal;hyphens:none}
+body.app .reelbox .v.lw1{font-size:20px!important}
+body.app .reelbox .v.lw2{font-size:17px!important}
+/* cosmetics everywhere a player is shown: card frame on the draft list; the court look on the draft and lineup courts too */
+body[data-frame] .prow{border-color:var(--frm)}
+body[data-court] .court-art stop{stop-color:var(--cc-bg)}
+body[data-court] .court-art g[stroke="#6f86ad"]{stroke:var(--cc-line)}
+body[data-court] .court-art > rect{stroke:var(--cc-line)}
+/* playoff series won */
+.sres{text-align:left;max-width:420px}
+.sres .srt{display:flex;gap:14px;align-items:center;margin:6px 0 12px}
+.sres h2{margin:0;font-size:24px}
+.sres .srs{font-family:var(--display);font-size:40px;font-weight:800;color:var(--good);line-height:1}
+.srgl{display:grid;gap:4px;margin:0 0 12px}
+.srg{display:grid;grid-template-columns:64px 1fr auto;gap:8px;align-items:center;font-size:13.5px;padding:7px 10px;border-radius:9px;background:var(--panel2,rgba(255,255,255,.04));border-left:3px solid var(--bad)}
+.srg.w{border-left-color:var(--good)}
+.srg span:first-child{color:var(--mute)}
+.srg span:nth-child(2){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.srnext{font-size:14px;margin:0 0 14px;color:var(--mute)}
+.srnext b{color:var(--amber);font-family:var(--display);letter-spacing:.04em}
+.sres .ctrl .btn{width:100%;min-height:52px}
