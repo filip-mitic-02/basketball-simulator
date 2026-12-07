@@ -379,7 +379,7 @@
   class Invalid extends Error { }
   const bad = m => { throw new Invalid(m); };
   const TERMINAL = ['eliminated', 'champion', 'done'];
-  function replay(o, log) {
+  function replay(o, log, partial) {   // partial: the app restoring a run in progress (the server never passes it)
     if (!Array.isArray(log) || log.length > 5000) bad('log');
     const SE = createSeason(o), L = SE.L, nUser = SE.user.players.length;
     let games = 0, ops = 0;
@@ -440,7 +440,7 @@
         default: bad('cmd');
       }
     }
-    if (!TERMINAL.includes(L.phase)) bad('unfinished');
+    if (!partial && !TERMINAL.includes(L.phase)) bad('unfinished');
     return SE;
   }
 

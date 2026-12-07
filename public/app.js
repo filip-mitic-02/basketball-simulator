@@ -203,6 +203,7 @@
     app.innerHTML = (SCREENS[S.screen] || SCREENS.menu)();
     if (AFTER[S.screen]) AFTER[S.screen]();
     if (APP) { const l2 = document.querySelector('.lyr-list'); if (l2 && lst0) l2.scrollTop = lst0; renderTabs(); refreshSheet(); }
+    persist();
   }
   function setPool() { S.pool = S.teams.filter(t => t.season >= S.from && t.season <= S.to); }
   function posChips(p) {
@@ -290,6 +291,97 @@
     }
   }
 
+  // ---------- the run in progress survives closing the app ----------
+  // A snapshot holds only what the server replay needs (draft picks as team id + roster slot, season seed, decision log) plus the plan.
+  // Restoring replays the log through the same code the server uses, so the restored season is identical to the one that was left.
+  const RUN_KEY = 'ps_run';
+  function persist() {
+    if (!S.run || !S.D) return;
+    try {
+      const D = S.D, SE = S.run === 'season' ? S.SE : null;
+      const snap = {
+        v: Core.VERSION, n: S.teams.length, comp: S.comp, hard: S.hard, from: S.from, to: S.to, name: S.teamName, acct: S.acct ? S.acct.id : null,
+        stage: S.run, revealed: !!S.revealed, seed: S.seed == null ? null : S.seed, plan: S.plan ? Core.planOf(S.plan) : null,
+        d: { id: D.id || null, round: D.round, skips: D.skips, bonus: D.bonus || 0, scouts: D.scouts || 0, scoutedId: D.scoutedId || null, dirty: !!D.dirty,
+          phase: D.phase, cur: D.cur ? D.cur.id : null, pend: D.pend || null, refs: (D.refs || []).slice(), el: D.picks.map(p => p._el ? p._el.slice() : null) },
+        log: SE ? SE.log : null, live: SE && SE.cur ? [SE.cur.playoff ? 'lp' : 'lg', SE.cur.ops] : null
+      };
+      localStorage.setItem(RUN_KEY, JSON.stringify(snap));
+    } catch (e) { }
+  }
+  function clearRun() { S.run = null; S.resume = null; S.stored = null; try { localStorage.removeItem(RUN_KEY); } catch (e) { } }
+  function readStored() {
+    let st = null; try { st = JSON.parse(localStorage.getItem(RUN_KEY)); } catch (e) { }
+    if (!st || !st.d || !st.stage) { S.stored = null; return; }
+    if (st.v !== Core.VERSION) { try { localStorage.removeItem(RUN_KEY); } catch (e) { } S.stored = null; S.restoreMsg = 'The game was updated, so your unfinished run could not be kept.'; return; }
+    S.stored = st;
+  }
+  // A signed-in run belongs to that account (the server holds its draft); a guest run can be picked up by anyone on this device.
+  const storedUsable = () => { const st = S.stored; return !!st && (!st.d.id || (!!S.acct && S.acct.id === st.acct)); };
+  function resumable() { return (!!S.run && !!S.resume && !!S.D) || (!S.run && storedUsable()); }
+  const resumeStage = () => S.run && S.resume ? S.run : S.stored ? S.stored.stage : null;
+  function restoreFailed(msg) { clearRun(); S.restoreMsg = msg || 'Your unfinished run could not be restored.'; S.screen = 'menu'; render(); }
+  async function restoreRun() {
+    const st = S.stored; if (!st || S.restoring) return;
+    S.restoring = true; S.restoreMsg = null;
+    const rb = document.querySelector('[data-a=resumerun]'); if (rb) { rb.disabled = true; rb.textContent = st.stage === 'season' ? 'Loading your season...' : 'Loading...'; }
+    await new Promise(r => setTimeout(r, 60));   // let the label paint before the replay keeps the page busy
+    try {
+      S.comp = st.comp; await ensureData();
+      if (S.teams.length !== st.n) return restoreFailed();
+      S.from = st.from; S.to = st.to; S.hard = st.hard; S.teamName = st.name || 'My Team'; setPool();
+      const d = st.d, picks = [];
+      if (!Array.isArray(d.refs) || d.refs.length !== d.round || !Array.isArray(d.el) || d.el.length !== d.round) return restoreFailed();
+      for (let k = 0; k < d.refs.length; k++) {
+        const [tid, i] = d.refs[k], t = S.byId.get(tid), p = t && t.players[i];
+        if (!p) return restoreFailed();
+        const np = Object.assign({}, p, { fromLabel: t.label, fromSeason: t.season, fromTm: t.tm });
+        if (d.el[k]) np._el = d.el[k].slice();
+        picks.push(np);
+      }
+      newDraft();
+      const D = S.D;
+      Object.assign(D, { id: d.id, round: d.round, picks, refs: d.refs.map(r => r.slice()), skips: d.skips, bonus: d.bonus, scouts: d.scouts, scoutedId: d.scoutedId, dirty: d.dirty, cur: d.cur ? S.byId.get(d.cur) || null : null });
+      D.phase = D.cur ? 'choose' : 'idle';
+      S.revealed = st.revealed; S.seed = st.seed; S.saved = false; S.lastRun = null; S.verdict = null; S.SE = null; S.L = null; S.G = null;
+      let note = null;
+      if (st.stage === 'draft') {
+        // The app was closed while a spin or a pick was on its way to the server: ask the server where the draft stands (this never re-rolls).
+        if (D.id && (d.phase === 'spinning' || d.pend)) {
+          let r;
+          try { r = await api('/api/draft', { method: 'POST', body: JSON.stringify({ op: 'spin', id: D.id }) }); }
+          catch (e) { return restoreFailed(e && e.status === 409 ? 'Your unfinished draft could not be restored. Start a new one.' : null); }
+          if (r.round === D.round + 1 && d.pend && D.cur) {          // the pick reached the server before the app closed
+            const np = Core.makePick(D.picks, D.cur, d.pend.i, d.pend.pos || null); if (!np) return restoreFailed();
+            D.picks.push(np); D.refs.push([D.cur.id, d.pend.i]); D.round++; D.dirty = false;
+          } else if (r.round !== D.round) return restoreFailed();
+          const f = S.byId.get(r.team); if (!f) return restoreFailed();
+          D.cur = f; D.phase = 'choose'; D.skips = Core.MAX_SKIPS + (r.bonus || 0) - r.skips; D.bonus = r.bonus || 0;
+        }
+        S.run = 'draft'; S.stored = null; go('draft');
+      } else if (st.stage === 'prep') {
+        S.user = E.userTeam(D.picks, S.teamName); S.plan = E.defaultPlan(S.user, RL());
+        if (st.plan && Core.validPlan(st.plan, S.user.players.length, RL())) Object.assign(S.plan, Core.planOf(st.plan)); else if (APP) S.plan.starters = appBestFive(S.user.players);
+        S.run = 'prep'; S.stored = null; go('prep');
+      } else {
+        // A game that was being coached when the app closed is finished the way the server would finish it: the moves made so far, then the staff.
+        const log = (st.log || []).slice(); if (st.live) { log.push(st.live); note = 'The game you were coaching was finished by your staff.'; }
+        let SE;
+        try { SE = Core.replay({ picks: D.picks, pool: S.pool, seed: st.seed, hard: st.hard, name: S.teamName, comp: st.comp }, log, true); }
+        catch (e) { return restoreFailed(); }
+        SE.log = log; SE.user.name = SE.user.label = S.teamName;
+        SE.planJ = JSON.stringify(Core.planOf(SE.plan));   // the plan the log ends with; a different current plan gets logged before the next game
+        if (st.plan && Core.validPlan(st.plan, SE.user.players.length, SE.L.R)) Object.assign(SE.plan, Core.planOf(st.plan));
+        S.SE = SE; S.L = SE.L; S.user = SE.user; S.plan = SE.plan;
+        S.run = 'season'; S.stored = null; persist(); routeByPhase();
+      }
+      if (note) document.body.insertAdjacentHTML('beforeend', `<div class="modal"><div class="box"><h2>Welcome back</h2><p>${esc(note)}</p><div class="ctrl"><button class="btn pri" data-a="closemodal">Continue</button></div></div></div>`);
+    } catch (e) { restoreFailed(); }
+    finally { S.restoring = false; }
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') persist(); });
+  window.addEventListener('pagehide', persist);
+
   // ---------- screens ----------
   const IC_RS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.5-4.2L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14.5 4.2L20 15"/><path d="M20 20v-5h-5"/></svg>';
   const IC_CAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="13" height="12" rx="2.5"/><path d="M15.5 10.5 21.500 7v10l-6-3.500"/></svg>';
@@ -319,7 +411,7 @@
     const runs = (S.runs || []).filter(r => (r.comp || 'nba') === S.comp);
     const best = runs.slice().sort((a, b) => (b.score || 0) - (a.score || 0))[0];
     const titles = runs.filter(r => r.champ).length, perfect = runs.filter(r => r.l === 0).length;
-    return `
+    return `${resumeHtml()}
     <div class="hero">
       <div>
         <h1>Draft <em>10</em>.<br>Coach them to <em>${RL().games}-0</em>.</h1>
@@ -513,7 +605,7 @@
     const pos0 = bench ? '' : `style="left:${SPOT[pos][0]}%;top:${SPOT[pos][1]}%"`;
     const lab = (pl, who) => `<span class="pp"><span class="pl">${pl}</span>${who && vis ? `<span class="ovr ${ovrCls(dp(who))}">${dp(who)}</span>` : ''}</span>`;
     if (p) {
-      const fa = st === 'mv' ? `data-a="mvcancel" title="Click again to cancel"` : st === 'swap' ? `data-a="mvswap" data-i="${pi}" title="Swap positions"` : st === 'movable' ? `data-a="mvsel" data-i="${pi}" title="Click to move him to another position"` : 'disabled';
+      const fa = st === 'mv' ? `data-a="mvcancel" title="Click again to cancel"` : st === 'swap' ? `data-a="mvswap" data-i="${pi}" title="Swap positions"` : st === 'movable' || st === 'other' ? `data-a="mvsel" data-i="${pi}" title="Click to move him to another position"` : 'disabled';
       return `<button class="spot filled ${tag} ${st}" ${pos0} ${fa} aria-label="${esc(p.name)} at ${pos}">${avatar(p.name, p.fromTm, sz, vis ? dp(p) : null, p.pos, p.fromSeason)}<span class="nm">${esc(shortName(p.name))}</span>${lab(pos, p)}</button>`;
     }
     if (ghost) {
@@ -543,15 +635,18 @@
     const mvT = mover ? Core.origElig(mover).filter(x => x !== moverPos) : [];
     const stOf = pos => !sp ? '' : (fp.includes(pos) ? (D.selPos === pos ? 'pick' : 'ok') : 'lock');
     const alts = p => Core.origElig(p).filter(x => x !== as[P.indexOf(p)]).length > 0;
+    let nT = 0;   // spots the player being moved can go to
     const cell = (pos, k) => {
       const p = byPos[pos][k], pi = p ? P.indexOf(p) : -1;
       if (mover) {
+        // While a player is being moved, only the places he can really go light up; everyone else is dimmed (tapping one moves him instead).
         if (p) {
           if (pi === D.mv) return spotHtml(pos, p, 'mv', null, k === 1, pi);
-          if (mvT.includes(pos) && Core.origElig(p).includes(moverPos) && Core.rearrange(P, D.mv, pos, pi)) return spotHtml(pos, p, 'swap', null, k === 1, pi);
-          return spotHtml(pos, p, alts(p) ? 'movable' : '', null, k === 1, pi);
+          if (mvT.includes(pos) && Core.origElig(p).includes(moverPos) && Core.rearrange(P, D.mv, pos, pi)) { nT++; return spotHtml(pos, p, 'swap', null, k === 1, pi); }
+          return spotHtml(pos, p, alts(p) ? 'other' : 'dim', null, k === 1, pi);
         }
         const free = mvT.includes(pos) && byPos[pos].length === k && Core.rearrange(P, D.mv, pos);
+        if (free) nT++;
         return spotHtml(pos, null, free ? 'mvok' : 'lock', null, k === 1);
       }
       const st = stOf(pos);
@@ -561,11 +656,15 @@
       return spotHtml(pos, null, sp ? 'lock' : '', null, k === 1);
     };
     const avg = P.length && vis ? (P.reduce((a, p) => a + dp(p), 0) / P.length).toFixed(1) : '--';
-    const hint = mover ? `Moving <b>${esc(mover.name)}</b> (now ${moverPos}). ${APP ? 'Tap' : 'Click'} a lit spot to move him there, or a player to swap places. ${APP ? 'Tap' : 'Click'} him again to cancel.` : sp ? `<b>${esc(sp.name)}</b> can play ${fp.length ? fp.map(x => `<b>${x}</b>`).join(', ') : 'nowhere (no open spot)'}. ${APP ? 'Tap' : 'Click'} a lit spot to choose where he goes.` : 'Draft two players at every position. Versatile players can fill more than one spot, so you cannot stack five centers.';
+    const courtH = E.POS.map(pos => cell(pos, 0)).join(''), benchH = E.POS.map(pos => `<div class="bslot"><div class="bl">${pos}</div>${cell(pos, 1)}</div>`).join('');
+    const tap = APP ? 'Tap' : 'Click', canMove = !sp && !mover && P.some(alts) && D.phase !== 'spinning';
+    const hint = mover ? (nT ? `Moving <b>${esc(mover.name)}</b> (now ${moverPos}). ${tap} a glowing spot to move him there, or a glowing player to swap places. ${tap} him again to cancel.`
+      : `<b>${esc(mover.name)}</b> (now ${moverPos}) has no other open spot right now. ${tap} him again to cancel.`) :
+      canMove && APP ? `${tap} a player marked &#8644; to change his position.` : sp ? `<b>${esc(sp.name)}</b> can play ${fp.length ? fp.map(x => `<b>${x}</b>`).join(', ') : 'nowhere (no open spot)'}. ${APP ? 'Tap' : 'Click'} a lit spot to choose where he goes.` : 'Draft two players at every position. Versatile players can fill more than one spot, so you cannot stack five centers.';
     return `<div class="panel courtp"><div class="eyebrow">Your team &middot; ${P.length}/10</div>
-      <div class="court ${sp ? 'picking' : ''}">${COURT_SVG}${E.POS.map(pos => cell(pos, 0)).join('')}</div>
+      <div class="court ${sp ? 'picking' : ''}">${COURT_SVG}${courtH}</div>
       <div class="bench-h"><span>Bench</span></div>
-      <div class="bench ${sp ? 'picking' : ''}">${E.POS.map(pos => `<div class="bslot"><div class="bl">${pos}</div>${cell(pos, 1)}</div>`).join('')}</div>
+      <div class="bench ${sp ? 'picking' : ''}">${benchH}</div>
       <div class="note courthint">${hint}${vis ? ' Team average: <b>' + avg + '</b>' : ' Ratings are hidden until the draft ends.'}</div></div>`;
   }
   SCREENS.draft = () => {
@@ -678,11 +777,17 @@
     if (h) { const sh = el.firstChild, y = sh.scrollTop; if (sh._h !== h) { sh.innerHTML = h; sh._h = h; } sh.scrollTop = y; }
   }
   const MODE_TXT = ['See every player\'s stats and overall before you pick. The season plays exactly the same in both modes.', 'Stats and overalls are hidden. One Scout per draft reveals a full roll. The season plays the same; your score is multiplied by 1.5.'];
+  function resumeHtml() {
+    const msg = S.restoreMsg ? `<p class="note rsmsg">${esc(S.restoreMsg)}</p>` : '';
+    if (!resumable()) return msg;
+    return `${msg}<button class="btn amb go rsbtn" data-a="resumerun" ${S.restoring ? 'disabled' : ''}>Resume ${resumeStage() === 'draft' ? 'draft' : 'season'}</button>`;
+  }
   function appMenu() {
     const runs = (S.runs || []).filter(r => (r.comp || 'nba') === S.comp);
     const best = runs.slice().sort((a, b) => (b.score || 0) - (a.score || 0))[0];
     return `<div class="am">
       <div class="comps seg" id="comps">${Object.values(COMPS).map(c => `<button class="${S.comp === c.id ? 'on' : ''}" data-a="comp" data-v="${c.id}">${c.name}</button>`).join('')}</div>
+      ${resumeHtml()}
       <div class="am-hero"><div class="am-t">Draft 10. Coach them to <em>${RL().games}-0</em>.</div>
         <div class="am-s">${S.acct ? (best ? 'Your best: <b class="led">' + best.w + '-' + best.l + '</b> &middot; ' + esc(trRes(best.res)) : 'No saved seasons yet.') : 'Guest: results are not saved.'}</div></div>
       <section class="am-sec"><div class="eyebrow">Era <span class="led num" id="yrtxt">${S.from === CF().minY && S.to === CF().maxY ? 'All-Time' : S.from + ' &ndash; ' + S.to}</span></div>
@@ -718,7 +823,7 @@
   function playerRow(p, i) {
     const D = S.D, t = D.cur, sel = D.sel === i;
     const taken = D.picks.some(x => x.name === p.name), fits = !taken && E.canAdd(D.picks, p), dis = taken || !fits, vis = statsVisible();
-    const why = taken ? '<span class="pw">On roster</span>' : !fits ? '<span class="pw">No open slot</span>' : '';
+    const why = taken ? '<span class="pw">On roster</span>' : !fits ? `<span class="pw">${E.eligible(p).join('/')} full</span>` : '';
     const quick = vis ? `<span class="pq"><b>${dec(p.ppg)}</b> PTS <b>${dec(p.rpg)}</b> REB <b>${dec(p.apg)}</b> AST</span>` : '<span class="pq">Stats hidden</span>';
     const st = (l, v) => `<span>${l}<b>${v}</b></span>`;
     const more = sel && vis ? `<span class="pex"><span class="pgrid">${st('MIN', dec(p.mpg))}${st('STL', dec(p.spg))}${st('BLK', dec(p.bpg))}${st('FG%', pct(p.fg))}${st('3P%', pct(p.tp))}</span>${traitBadge(p, true)}${honBadges(p)}</span>` : '';
@@ -726,6 +831,13 @@
       <span class="pav">${avatar(p.name, t.tm, 46, vis ? dp(p) : null, p.pos, t.season)}</span>
       <span class="pmn"><b class="pnm">${esc(sn(p.name))}</b><span class="pmt">${posChips(p)}${why}</span>${quick}</span>
       <span class="ovr ${vis ? ovrCls(dp(p)) : 'tq'}">${vis ? dp(p) : '??'}</span>${more}</button>`;
+  }
+  // Players you can draft come first; those whose positions are already full (or who are on your roster) are listed after a short explanation.
+  function draftList(D) {
+    const ok = [], no = [];
+    D.cur.players.forEach((p, i) => { const taken = D.picks.some(x => x.name === p.name); (!taken && E.canAdd(D.picks, p) ? ok : no).push(playerRow(p, i)); });
+    const note = no.length ? `<div class="plnote">${ok.length ? 'Not available' : 'No one on this roster fits your team'}. Each position takes exactly two players, so a player whose positions are already full cannot be drafted.${!ok.length && D.skips > 0 ? ' Use a re-spin.' : ''}</div>` : '';
+    return `<div class="plist">${ok.join('')}${note}${no.join('')}</div>`;
   }
   // The court stays in the background. A spin raises a layer with the roll; Draft lowers it so you tap the spot on the court.
   function appDraft() {
@@ -748,9 +860,9 @@
         : '<div class="lyr-f"><span class="dbh">Tap a player to select him</span></div>';
       layer = `<div class="lyr ${min ? 'min' : ''} ${D.fx ? 'up' : ''}" id="lyr">
         <button class="lyr-h" ${ch ? 'data-a="lyrtoggle"' : 'disabled'} aria-label="${min ? 'Show players' : 'Hide players'}"><i class="chev"></i>${min ? `<span class="lyr-t">${esc(D.cur.season + ' ' + D.cur.name)}</span>` : ''}</button>
-        <div class="lyr-b">${reel}${chips}${ch ? `<div class="lyr-list"><div class="plist">${D.cur.players.map((p, i) => playerRow(p, i)).join('')}</div></div>` : '<div class="lyr-list"></div>'}${foot}</div></div>`;
+        <div class="lyr-b">${reel}${chips}${ch ? `<div class="lyr-list">${draftList(D)}</div>` : '<div class="lyr-list"></div>'}${foot}</div></div>`;
     } else bar = `<div class="dbar"><div class="dbi"><span class="dbh">Pick ${Math.min(D.round + 1, 10)} of 10: spin for a team and season</span></div><button class="btn pri" data-a="spin">Spin</button></div>`;
-    return `<div class="adr ${placing ? 'placing' : ''} ${D.mv != null ? 'moving' : ''}"><div class="adr-top">${dots}<button class="chip" data-a="report">Team report</button></div>
+    return `<div class="adr ${placing ? 'placing' : ''} ${D.mv != null ? 'moving' : ''} ${D.phase === 'choose' && !placing ? 'lyrup' : ''}"><div class="adr-top">${dots}<button class="chip" data-a="report">Team report</button></div>
       ${D.err ? `<div class="banner" role="alert">${esc(D.err)}</div>` : ''}${rosterPanel()}</div>${layer}${bar}`;
   }
 
@@ -1064,7 +1176,7 @@
   // Android app: leaving a run in progress (logo tap or the system Back button) asks first, so a stray tap cannot lose a draft or a season.
   function askLeave() {
     if (document.querySelector('.modal')) return;
-    document.body.insertAdjacentHTML('beforeend', '<div class="modal"><div class="box"><h2>Leave this run?</h2><p>Your draft or season in progress will be lost.</p><div class="ctrl"><button class="btn pri" data-a="closemodal">Stay</button><button class="btn" data-a="leaverun">Leave</button></div></div></div>');
+    document.body.insertAdjacentHTML('beforeend', '<div class="modal"><div class="box"><h2>Leave this run?</h2><p>You can pick it up again from Play, as long as you keep the app open. Starting a new draft replaces it.</p><div class="ctrl"><button class="btn pri" data-a="closemodal">Stay</button><button class="btn" data-a="leaverun">Leave</button></div></div></div>');
   }
   // One place decides what Back does. It returns false only when there is nothing left to close (the main menu), and then the native listener exits the app.
   function handleBack() {
@@ -1129,12 +1241,13 @@
     const r = L.rec[0], ach = Core.achievements(L, S.hard), score = Core.calcScore(L, S.hard), res = resultLabel(L);
     const G = Math.max(1, r.w + r.l), champ = L.phase === 'champion', pw0 = (L.poGames || []).filter(g => g.win).length, pl0 = (L.poGames || []).filter(g => !g.win).length;
     if (!S.saved) {
-      S.saved = true;
+      S.saved = true; persist(); const endRun = S.run; S.run = null; S.resume = null;
       const msg = { saved: 'Result verified and saved to your account.', guest: 'Sign in with Google to save results.', version: 'The game was updated while you played, so this result cannot be saved. Reload to play the new version.',
         dup: 'This season was already submitted.', invalid: 'The server could not verify this season, so it was not saved.', error: 'Saving failed. Try again later.' };
       if (APP && S.acct) xpOv(null, `<div class="xpc"><div class="xpk">${esc(S.teamName)}</div><div class="xprec led num">${r.w}&ndash;${r.l}</div><h2 class="xpres ${champ ? 'champ' : ''}">${esc(champ ? 'Champions' : res.replace('Eliminated: ', 'Eliminated in the '))}</h2><div class="xpk">${champ ? 'Playoff record ' + pw0 + '-' + pl0 : L.userInPlayoffs ? 'Playoff record ' + pw0 + '-' + pl0 : 'Finished ' + seedOf(L) + ' in the conference'}</div><button class="btn pri xpgo" data-a="xpnext">Continue</button></div>`);
       submitRun().then(v => {
         S.verdict = v;
+        if (endRun && !S.run) clearRun();
         if (APP && S.acct) xpOv(v.reward || false);
         const el = document.getElementById('saveInfo'); if (el) el.textContent = msg[v.state];
         const rb = document.getElementById('rewardBox'); if (rb) rb.innerHTML = v.reward ? rewardHtml(v.reward, null) : S.acct ? '' : rb.innerHTML;
@@ -1660,8 +1773,18 @@
     startClock(c0, G.clock, dt); const info = courtFeed(G.log.slice(b0), b0, false, dt * 1000); live.cd = G.log.length;
     // the play is written up when the game clock reaches the moment it happened, never before
     const lead = Math.max(info.lead, Math.round(dt * 1000 / (live.speed || 1)));
-    if (lead > 60) { clearTimeout(live.defer); live.defer = setTimeout(() => { live.defer = null; if (S.live === live && S.screen === 'game') updateGame(); }, lead); } else updateGame();
-    live.timer = setTimeout(loop, Math.max(Math.round(dt * 1000 / (live.speed || 1)), info.total + 80));
+    if (lead > 60) { clearTimeout(live.defer); live.dDue = Date.now() + lead; live.defer = setTimeout(deferDone, lead); } else updateGame();
+    const wait = Math.max(Math.round(dt * 1000 / (live.speed || 1)), info.total + 80);
+    live.tDue = Date.now() + wait; live.timer = setTimeout(loop, wait);
+  }
+  function deferDone() { const live = S.live; if (!live) return; live.defer = null; if (S.screen === 'game') updateGame(); }
+  // A new speed applies at once: the waits already scheduled at the old speed are shortened (or stretched) to match.
+  function setSpeed(nw) {
+    const live = S.live, old = live.speed || 1; if (!nw || nw === old) return;
+    const now = Date.now(), k = old / nw;
+    const c = live.cl; if (c) { const v = shownClock(); live.speed = nw; startClock(v, c.to, 0); } else live.speed = nw;
+    if (live.playing && live.timer && live.tDue) { clearTimeout(live.timer); const w = Math.round(Math.max(0, live.tDue - now) * k); live.tDue = now + w; live.timer = setTimeout(loop, w); }
+    if (live.defer && live.dDue) { clearTimeout(live.defer); const w = Math.round(Math.max(0, live.dDue - now) * k); live.dDue = now + w; live.defer = setTimeout(deferDone, w); }
   }
   function simUntil(cond) {
     const G = S.G, live = S.live; let n = 0; const q = G.q;
@@ -1884,7 +2007,11 @@
       if (APP && ['draft', 'prep', 'coach', 'hub', 'trade', 'po'].includes(S.screen)) { askLeave(); return; }
       go('menu');
     },
-    leaverun() { closeModal(); S.sheet = null; go('menu'); },
+    leaverun() { closeModal(); S.sheet = null; if (['draft', 'prep', 'coach', 'hub', 'trade', 'po'].includes(S.screen)) S.resume = S.screen === 'trade' ? 'hub' : S.screen; go('menu'); },
+    resumerun() {
+      if (S.run && S.resume && S.D) { const r = S.resume; S.resume = null; go(r); return; }
+      if (storedUsable()) restoreRun();
+    },
     profile() { if (S.screen === 'game') { locked(); return; } if (S.screen !== 'profile') S.back = S.screen; go('profile'); },
     profback() { go(S.back && S.back !== 'profile' ? S.back : 'menu'); },
     async shopbuy(d) { await shopOp('buy', d.i); },
@@ -1959,40 +2086,49 @@
     },
     preset(d) { S.from = +d.f; S.to = +d.t; setPool(); updateRangeUI(); const a = document.getElementById('rf'), b = document.getElementById('rt'); if (a) { a.value = S.from; b.value = S.to; } },
     async comp(d) {
-      if (S.comp === d.v || S.starting) return;
-      S.comp = d.v; await ensureData();
-      S.from = CF().from; S.to = CF().to; setPool(); await loadProfile(); render();
+      if (S.comp === d.v || S.starting || S.compBusy) return;
+      // The tab lights up at once; the screen redraws when the league's players are ready, with the cached leaderboard (fresh data follows).
+      document.querySelectorAll('#comps button').forEach(b => b.classList.toggle('on', b.dataset.v === d.v));
+      S.compBusy = true;
+      try { S.comp = d.v; await ensureData(); } finally { S.compBusy = false; }
+      S.from = CF().from; S.to = CF().to; setPool(); S.board = []; S.runs = []; loadProfile(true); render();
     },
     hard(d) { S.hard = d.v === '1'; document.querySelectorAll('.mode').forEach((m, i) => m.classList.toggle('on', (i === 1) === S.hard)); if (APP) { S.modeShown = true; const el = document.getElementById('modeinfo'); if (el) el.textContent = MODE_TXT[S.hard ? 1 : 0]; } },
-    async start() {
+    async start(d) {
       setPool(); if (S.pool.length < MIN_POOL || S.starting) return;
-      newDraft();
+      if (resumable() && !(d && d.force)) {
+        if (!document.querySelector('.modal')) document.body.insertAdjacentHTML('beforeend', '<div class="modal"><div class="box"><h2>Start a new draft?</h2><p>Your unfinished run will be replaced and cannot be resumed.</p><div class="ctrl"><button class="btn pri" data-a="closemodal">Keep it</button><button class="btn" data-a="start" data-force="1">Start new</button></div></div></div>');
+        return;
+      }
+      closeModal(); clearRun(); S.restoreMsg = null; newDraft(); S.D.refs = [];
       if (S.acct) {                               // signed in: the draft lives on the server so results can be verified
         S.starting = true;
         try {
           const r = await api('/api/draft', { method: 'POST', body: JSON.stringify({ op: 'start', comp: S.comp, hard: S.hard, from: S.from, to: S.to, ver: Core.VERSION }) });
           S.D.id = r.id;
         } catch (e) {
-          S.starting = false;
+          S.starting = false; S.D = null;
           const msg = e && e.status === 409 ? 'A new version of the game is available. Reload the page to continue.' : e && e.status === 429 ? 'Too many drafts started. Try again in a little while.' : 'Could not start the draft. Try again.';
           const el = document.getElementById('startErr'); if (el) el.textContent = msg; else alert(msg);
           return;
         }
         S.starting = false;
       }
-      go('draft');
+      S.run = 'draft'; go('draft');
     },
     spin() { doSpin(false); },
     respin() { doSpin(true); },
     async bonusspin() {
       const D = S.D; if (D.phase !== 'choose' || D.skips > 0 || (D.bonus || 0) >= Core.MAX_BONUS_SPINS || D.busy) return;
-      D.busy = true;
+      D.busy = true; let ok = false;
       try {
         if (!(await Ads.rewarded('You get one extra re-spin when this ends.'))) { D.busy = false; return; }
         if (D.id) { const r = await api('/api/draft', { method: 'POST', body: JSON.stringify({ op: 'bonus', id: D.id }) }); D.skips = Core.MAX_SKIPS + (r.bonus || 0) - r.skips; D.bonus = r.bonus || 1; }
         else { D.skips++; D.bonus = (D.bonus || 0) + 1; }
+        ok = true;
       } catch (e) { D.err = 'Could not add the bonus re-spin' + (e && e.status ? ' (' + e.status + (e.code ? ' ' + e.code : '') + ')' : '') + '. Try again.'; }
       D.busy = false; render();
+      if (ok && S.D === D && D.phase === 'choose') doSpin(true);   // the reward spins a new team right away
     },
     async bonustrade() {
       if (S.adBusy) return; S.adBusy = true;
@@ -2022,24 +2158,26 @@
       if (D.busy) return;
       let seed = null;
       if (D.id) {
-        D.busy = true;
+        D.busy = true; D.pend = { i, pos }; persist();
         try { const r = await api('/api/draft', { method: 'POST', body: JSON.stringify({ op: 'pick', id: D.id, i, pos, ...(D.dirty ? { arr: E.assign(D.picks) } : {}) }) }); if (r.done) seed = r.seed; }
-        catch (e) { return draftError(e); }
-        D.busy = false;
+        catch (e) { D.pend = null; return draftError(e); }
+        D.busy = false; D.pend = null;
       }
+      (D.refs || (D.refs = [])).push([D.cur.id, i]);
       D.picks.push(np); D.selPos = null; D.dirty = false; D.mv = null; D.placing = false; D.layerMin = false;
       D.round++; D.sel = null; D.cur = null; D.phase = 'idle'; D.reel = null;
       if (D.round >= 10) {
         S.revealed = true; S.seed = D.id ? seed : newSeed();
         S.user = E.userTeam(D.picks, S.teamName); S.plan = E.defaultPlan(S.user, RL()); if (APP) S.plan.starters = appBestFive(S.user.players);
-        go('prep');
+        S.run = 'prep'; go('prep');
       } else render();
     },
-    async logout() { try { await api('/api/auth/logout', { method: 'POST', body: '{}' }); } catch (e) { } S.acct = null; S.prog = null; S.runs = []; applyCosmetics(); renderAcct(); render(); },
+    async logout() { try { await api('/api/auth/logout', { method: 'POST', body: '{}' }); } catch (e) { } if ((S.D && S.D.id && S.run) || (S.stored && S.stored.d.id)) { clearRun(); S.D = null; } S.acct = null; S.prog = null; S.runs = []; applyCosmetics(); renderAcct(); render(); },
     async delacct() {
       if (!S.acct) return;
       if (!window.confirm('Delete your account and all saved seasons? This cannot be undone.')) return;
       try { await api('/api/me', { method: 'DELETE' }); } catch (e) { return; }
+      if ((S.D && S.D.id && S.run) || (S.stored && S.stored.d.id)) { clearRun(); S.D = null; }
       S.acct = null; S.prog = null; S.runs = []; applyCosmetics(); renderAcct(); render();
     },
     stand(d) { S.standAll = d.v === '1'; render(); },
@@ -2061,7 +2199,7 @@
       Object.assign(SE.plan, { starters: S.plan.starters.slice(), mins: S.plan.mins.slice(), tempo: S.plan.tempo, off: S.plan.off, def: S.plan.def, auto: S.plan.auto });
       SE.user.name = SE.user.label = S.teamName;
       S.SE = SE; S.L = SE.L; S.user = SE.user; S.plan = SE.plan; S.saved = false; S.lastRun = null; S.verdict = null;
-      go('hub');
+      S.run = 'season'; go('hub');
     },
     gotrade() { S.tr = { give: null }; go('trade'); },
     tback() { S.tr = null; go('hub'); },
@@ -2098,7 +2236,7 @@
     moauto() { Core.skipMoment(S.G); momentDone(); },
     resume() { if (S.sheet && S.sheet.startsWith('g_')) { S.sheet = null; refreshSheet(); } const live = S.live; if (S.G.over || live.playing) return; if (S.G.mo && S.G.mo.pending) { showMoment(); return; } live.playing = true; live.window = false; live.alert = ''; live.sel = null; live.timer = setTimeout(loop, 50); updateGame(); },
     pause() { S.live.playing = false; stopLive(); updateGame(); },
-    speed(d) { S.live.speed = +d.v; updateGame(); },
+    speed(d) { setSpeed(+d.v); updateGame(); },
     skipq() { const q = S.G.q; S.live.playing = false; stopLive(); simUntil(() => S.G.q !== q); },
     skipg() { S.live.playing = false; stopLive(); simUntil(() => false); },
     tab(d) { S.live.tab = d.v; renderSide(); },
@@ -2139,7 +2277,7 @@
       Core.finishLive(S.SE, G);
       S.G = null; routeByPhase();
     },
-    newgame() { S.saved = false; go('menu'); },
+    newgame() { S.saved = false; if (!S.run && S.verdict) clearRun(); go('menu'); },
     async share() {
       const f = t => { const el = document.getElementById('saveInfo'); if (el) el.textContent = t; };
       try {
@@ -2249,7 +2387,8 @@
   }
   ensureData().then(() => {
     Report.setCore(Core, E);
-    setPool(); S.screen = 'menu'; render(); initAccount();
+    setPool(); readStored(); S.screen = 'menu'; render(); initAccount();
+    setTimeout(() => { Object.values(COMPS).forEach(c => { if (!S.cache[c.id]) fetch(c.file).then(r => r.json()).then(D => { if (!S.cache[c.id]) S.cache[c.id] = Core.mkTeams(D); }).catch(() => { }); }); }, 2500);
   }).catch(err => { app.innerHTML = '<div class="loading">Could not load data: ' + esc(err.message) + '</div>'; });
   window.__S = S; window.__dp = dp; window.__xpov = xpOv; window.__render = render;
 })();
