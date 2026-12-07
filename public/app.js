@@ -498,10 +498,11 @@
       : e && e.status === 401 ? 'Your session expired. Sign in again to continue.' : 'The server could not process that. Try again.';
     render();
   }
-  async function doSpin(isRespin) {
+  // pre: the bonus re-spin being claimed (after a rewarded ad); the reel starts now and the respin waits for it.
+  async function doSpin(isRespin, pre) {
     const D = S.D;
     if (D.phase === 'spinning' || D.round >= 10) return;
-    if (isRespin && D.skips <= 0) return;
+    if (isRespin && !pre && D.skips <= 0) return;
     D.phase = 'spinning'; D.sel = null; D.err = null; D.placing = false; D.layerMin = false; D.reel = null; render();
     let final = null, n = 0;
     // The reel starts turning at once; the real result (from the server when signed in) lands once it has arrived and the reel has run a while.
@@ -514,6 +515,11 @@
       } else setTimeout(tick, Math.min(60 + n * 8, 150));
     };
     tick();
+    if (pre) {
+      try { await pre; }
+      catch (e) { D.phase = 'choose'; D.reel = D.cur; D.err = 'Could not add the bonus re-spin' + (e && e.status ? ' (' + e.status + (e.code ? ' ' + e.code : '') + ')' : '') + '. Try again.'; render(); return; }
+      if (D.skips <= 0) { D.phase = 'choose'; D.reel = D.cur; render(); return; }
+    }
     if (D.id) {                                   // signed in: the server rolls with a secret only it knows
       try {
         const r = await api('/api/draft', { method: 'POST', body: JSON.stringify({ op: isRespin ? 'respin' : 'spin', id: D.id }) });
@@ -2294,15 +2300,23 @@
     respin() { doSpin(true); },
     async bonusspin() {
       const D = S.D; if (D.phase !== 'choose' || D.skips > 0 || (D.bonus || 0) >= Core.MAX_BONUS_SPINS || D.busy) return;
-      D.busy = true; let ok = false;
-      try {
-        if (!(await Ads.rewarded('You get one extra re-spin when this ends.'))) { D.busy = false; return; }
-        if (D.id) { const r = await api('/api/draft', { method: 'POST', body: JSON.stringify({ op: 'bonus', id: D.id }) }); D.skips = Core.MAX_SKIPS + (r.bonus || 0) - r.skips; D.bonus = r.bonus || 1; }
-        else { D.skips++; D.bonus = (D.bonus || 0) + 1; }
-        ok = true;
-      } catch (e) { D.err = 'Could not add the bonus re-spin' + (e && e.status ? ' (' + e.status + (e.code ? ' ' + e.code : '') + ')' : '') + '. Try again.'; }
-      D.busy = false; render();
-      if (ok && S.D === D && D.phase === 'choose') doSpin(true);   // the reward spins a new team right away
+      D.busy = true;
+      // The bonus is claimed from the server as soon as the ad reports the reward (it may still be on screen), so when the player
+      // closes the ad the reel starts at once and the new team arrives while it turns.
+      let bonusP = null;
+      const earn = () => {
+        if (bonusP) return;
+        bonusP = D.id ? api('/api/draft', { method: 'POST', body: JSON.stringify({ op: 'bonus', id: D.id }) }).then(r => { D.skips = Core.MAX_SKIPS + (r.bonus || 0) - r.skips; D.bonus = r.bonus || 1; })
+          : Promise.resolve().then(() => { D.skips++; D.bonus = (D.bonus || 0) + 1; });
+        bonusP.catch(() => { });
+      };
+      let ok = false;
+      try { ok = await Ads.rewarded('You get one extra re-spin when this ends.', earn); } catch (e) { ok = false; }
+      D.busy = false;
+      if (!ok) { render(); return; }
+      earn();
+      if (S.D !== D || D.phase !== 'choose') { render(); return; }
+      doSpin(true, bonusP);   // the reward spins a new team right away
     },
     async bonustrade() {
       if (S.adBusy) return; S.adBusy = true;

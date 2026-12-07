@@ -46,8 +46,9 @@
   window.Ads = {
     native,
     // Resolves true only when the player earned the reward (watched the ad to the end).
-    async rewarded(label) {
-      if (!native) return sponsorBreak(label || 'Your bonus unlocks when this ends.', 5);
+    // onEarn (optional) runs the moment the reward is earned, while the ad may still be on screen, so the game can get ready.
+    async rewarded(label, onEarn) {
+      if (!native) { const ok = await sponsorBreak(label || 'Your bonus unlocks when this ends.', 5); if (ok && onEarn) onEarn(); return ok; }
       try {
         await init();
         if (!rReady) {
@@ -61,13 +62,17 @@
         // closes the ad (or it fails to show), so whatever the reward does happens in front of them. A long safety limit keeps a missing
         // close event from blocking the game forever.
         const closed = new Promise(r => { closedNow = r; setTimeout(r, 180000); });
-        const h = await AM.addListener('onRewardedVideoAdReward', () => { earned = true; });
+        const h = await AM.addListener('onRewardedVideoAdReward', () => { earned = true; if (onEarn) try { onEarn(); } catch (e) { } });
         const hd = await AM.addListener('onRewardedVideoAdDismissed', () => closedNow());
         const hf = await AM.addListener('onRewardedVideoAdFailedToShow', () => closedNow());
+        // Second signal for the close: the ad covers the app, so the game page becomes visible again only once the ad is gone.
+        let hid = false;
+        const vis = () => { if (document.visibilityState === 'hidden') hid = true; else if (hid && earned) setTimeout(closedNow, 150); };
+        document.addEventListener('visibilitychange', vis);
         rReady = false;
         let res = null;
         try { res = await Promise.race([AM.showRewardVideoAd(), closed.then(() => null)]); await closed; }
-        finally { await new Promise(r => setTimeout(r, 250)); [h, hd, hf].forEach(x => { if (x && x.remove) x.remove(); }); setTimeout(preloadR, 600); }
+        finally { if (!earned) await new Promise(r => setTimeout(r, 250)); [h, hd, hf].forEach(x => { if (x && x.remove) x.remove(); }); document.removeEventListener('visibilitychange', vis); setTimeout(preloadR, 600); }
         // The plugin can report the reward through the event, through the resolved value, or both, and the order is not guaranteed.
         return earned || !!(res && (res.amount != null || res.type != null));
       } catch (e) { preloadR(); return false; }
