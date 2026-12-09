@@ -33,7 +33,7 @@ ili EuroLeague), pa ih vodiš kroz celu sezonu i plejof, simulacijom ili treners
      u `app/android/app/build.gradle`. **Trenutno je 2, sledeći je 3.** Pre builda: `npx cap sync android`.
    - **Izmena šeme baze:** daj Filipu tačan SQL da ga pokrene u Neon SQL editoru, i dopiši ga u `schema.sql`.
 5. **Isporuka izmena:** pravi zip sa promenjenim fajlovima u istoj strukturi foldera (npr. `public/app.js`), nazvan
-   `updateNN.zip` (poslednji je **update76**, sledeći je **update77**). Filip ga raspakuje u koren projekta preko
+   `updateNN.zip` (poslednji je **update77**, sledeći je **update78**). Filip ga raspakuje u koren projekta preko
    postojećih fajlova i pushuje na GitHub, a Vercel sam deployuje. Šalji samo ono što si stvarno menjao.
 6. **Ništa da se ne pokvari:** pre isporuke pokreni `npm test` (58 testova, svi moraju da prođu) i proveri izmenu u
    headless Chrome-u na veličini telefona (odeljak 12). Reci iskreno šta nisi mogao da proveriš (prave reklame, pravi telefon).
@@ -222,6 +222,10 @@ Prijavljena igra pripada tom nalogu. Novi draft pita pre nego što zameni nezavr
 Shop (`progress.js`): slotovi `court`, `frame`, `title`, `namefx`. Gde se vide: teren (utakmica, draft i postava),
 okvir (lista u draftu, postava i ostale kartice), titula (rang lista, ispod imena u app-u), boja imena (gornja traka, rang lista).
 
+**Share kartica (`shareCanvas`):** 1080x1920 (story format), dresovi startne petorke, klupa, poziv "Can you go 82-0?".
+U aplikaciji se za sada prikazuje preko celog ekrana za screenshot; pravi Android meni za deljenje traži nove pluginove
+`@capacitor/share` i `@capacitor/filesystem` (novi AAB), a kod u `ACTIONS.share` ih već koristi ako postoje.
+
 **Ostalo:** rang lista (titula ispod imena u app-u), politika privatnosti u modalu, brisanje naloga.
 
 ---
@@ -262,4 +266,5 @@ okvir (lista u draftu, postava i ostale kartice), titula (rang lista, ispod imen
 - update73: poravnanje rezultata, kartica poslednje serije pre XP-a, Run tab u jednom redu.
 - update74: Your leaders u kartici serije, re-spin tek posle zatvaranja reklame.
 - update75: re-spin bez kašnjenja posle zatvaranja reklame.
+- update77: nova share kartica (story format) i prikaz preko celog ekrana u aplikaciji.
 - update76: drugi signal zatvaranja reklame (vidljivost stranice), da re-spin ne čeka ako plugin ne javi zatvaranje.

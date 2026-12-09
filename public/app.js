@@ -1991,31 +1991,91 @@
   }
 
 
-  // Share card: a 1080x1350 image drawn on a canvas (team, record, result, starting five, key numbers).
-  function shareCanvas() {
-    const L = S.L, r = L.rec[0], G = Math.max(1, r.w + r.l), champ = L.phase === 'champion', P = S.user.players;
-    const cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1350; const c = cv.getContext('2d');
-    const gr = c.createLinearGradient(0, 0, 1080, 1350); gr.addColorStop(0, '#0a1020'); gr.addColorStop(.55, '#101a33'); gr.addColorStop(1, '#1b1230'); c.fillStyle = gr; c.fillRect(0, 0, 1080, 1350);
-    const glow = c.createRadialGradient(540, 430, 20, 540, 430, 620); glow.addColorStop(0, champ ? 'rgba(255,190,60,.30)' : 'rgba(95,140,255,.20)'); glow.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = glow; c.fillRect(0, 0, 1080, 1350);
-    c.strokeStyle = 'rgba(255,255,255,.04)'; c.lineWidth = 2; for (let i = -1350; i < 1080; i += 54) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i + 1350, 1350); c.stroke(); }
-    const F = 'Barlow Condensed, Oswald, Impact, Arial Narrow, sans-serif', B = 'Inter, Segoe UI, Arial, sans-serif';
-    const txt = (t, x, y, size, col, w, al, font) => { c.font = (w || 700) + ' ' + size + 'px ' + (font || F); c.fillStyle = col; c.textAlign = al || 'left'; c.fillText(t, x, y); };
-    c.fillStyle = '#f59e0b'; c.beginPath(); c.arc(86, 92, 24, 0, 7); c.fill(); c.strokeStyle = '#1a1100'; c.lineWidth = 3; c.beginPath(); c.arc(86, 92, 24, 0, 7); c.moveTo(62, 92); c.lineTo(110, 92); c.moveTo(86, 68); c.lineTo(86, 116); c.stroke();
-    txt('PERFECT', 128, 106, 44, '#f59e0b', 800); c.font = '800 44px ' + F; const w1 = c.measureText('PERFECT ').width; txt('SEASON', 128 + w1, 106, 44, '#dbe5fa', 800);
-    txt((S.hard ? 'HARD' : 'NORMAL') + ' · ' + eraLabel().toUpperCase(), 996, 104, 26, '#8fa3c7', 600, 'right');
-    txt(String(S.teamName || 'My team').toUpperCase(), 540, 250, 54, '#dbe5fa', 700, 'center');
-    c.save(); c.shadowColor = champ ? 'rgba(255,190,60,.6)' : 'rgba(95,140,255,.45)'; c.shadowBlur = 50;
-    txt(r.w + '–' + r.l, 540, 500, 270, champ ? '#ffc94a' : '#ffffff', 800, 'center'); c.restore();
-    const rl = (champ ? 'League champions' : resultLabel(L)).replace(/<[^>]+>/g, ''); 
-    c.fillStyle = champ ? '#f59e0b' : 'rgba(255,255,255,.10)'; const tw = Math.min(900, c.measureText(rl).width + 10); c.font = '800 44px ' + F; const bw = Math.min(940, c.measureText(rl.toUpperCase()).width + 80); c.beginPath(); c.roundRect ? c.roundRect(540 - bw / 2, 545, bw, 76, 38) : c.rect(540 - bw / 2, 545, bw, 76); c.fill();
-    txt(rl.toUpperCase(), 540, 598, 44, champ ? '#1a1100' : '#dbe5fa', 800, 'center');
-    const margin = (r.pf - r.pa) / G, pw = (L.poGames || []).filter(g => g.win).length, pl = (L.poGames || []).filter(g => !g.win).length;
-    const kp = [['SCORE', Core.calcScore(L, S.hard)], ['WIN STREAK', L.longestW], ['MARGIN', (margin > 0 ? '+' : '') + margin.toFixed(1)], ['PLAYOFFS', pw + '-' + pl]];
-    kp.forEach((k, i) => { const x = 90 + i * 240; c.fillStyle = 'rgba(255,255,255,.05)'; c.fillRect(x, 670, 220, 128); c.fillStyle = '#f59e0b'; c.fillRect(x, 670, 5, 128); txt(String(k[1]), x + 24, 745, 58, '#fff', 800); txt(k[0], x + 24, 782, 22, '#8fa3c7', 600); });
-    txt('STARTING FIVE', 90, 876, 28, '#f59e0b', 700);
+  // Share card: a 1080x1920 story image (Instagram/WhatsApp story size) drawn on a canvas. The top and bottom 220px stay
+  // free of key content, because story apps put their own buttons there.
+  async function shareCanvas() {
+    const L = S.L, r = L.rec[0], G = Math.max(1, r.w + r.l), champ = L.phase === 'champion', P = S.user.players, GAMES = RL().games;
+    const FD = '"Barlow Condensed", "Arial Narrow", Impact, sans-serif', FB = 'Barlow, "Segoe UI", Arial, sans-serif';
+    try { await Promise.race([Promise.all(['800 100px "Barlow Condensed"', '700 40px "Barlow Condensed"', '600 30px Barlow', '500 30px Barlow'].map(f => document.fonts.load(f))), new Promise(res => setTimeout(res, 1500))]); } catch (e) { }
+    const svgImg = svg => new Promise(res => {
+      const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null);
+      im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '));
+    });
     const five = (S.plan && S.plan.starters ? S.plan.starters.map(i => P[i]) : P.slice(0, 5)).filter(Boolean);
-    five.forEach((p, i) => { const y = 930 + i * 66; c.fillStyle = i % 2 ? 'rgba(255,255,255,.02)' : 'rgba(255,255,255,.05)'; c.fillRect(90, y - 40, 900, 58); txt(p.slot || '', 112, y, 30, '#f59e0b', 700); txt(p.name, 200, y, 34, '#fff', 600, 'left', B); txt(p.fromSeason + ' ' + p.fromTm, 970, y, 28, '#8fa3c7', 600, 'right'); });
-    txt('Draft 10 players. Coach every possession. Go perfect.', 540, 1296, 28, '#8fa3c7', 500, 'center', B);
+    const bench = P.filter(p => !five.includes(p));
+    const imgs = await Promise.all(five.map(p => svgImg(avatar(p.name, p.fromTm, 160, p.ovr, p.pos, p.fromSeason))));
+    const cup = champ ? await svgImg(trophy('cup', '', 150)) : null;
+
+    const W = 1080, H = 1920, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
+    const AMB = '#ffb627', ORG = '#ff6b2c', TXT = '#e8eefb', MUTE = '#8fa3c7';
+    const bg = c.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#070c18'); bg.addColorStop(.5, '#0d1830'); bg.addColorStop(1, '#0a0f1d'); c.fillStyle = bg; c.fillRect(0, 0, W, H);
+    const glow = c.createRadialGradient(540, 640, 30, 540, 640, 720); glow.addColorStop(0, champ ? 'rgba(255,182,39,.34)' : 'rgba(255,107,44,.20)'); glow.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = glow; c.fillRect(0, 0, W, H);
+    // faint half court in the background
+    c.save(); c.globalAlpha = .07; c.strokeStyle = '#ffffff'; c.lineWidth = 4;
+    c.beginPath(); c.arc(540, 1920, 520, Math.PI, 0); c.stroke(); c.strokeRect(340, 1340, 400, 580); c.beginPath(); c.arc(540, 1340, 200, Math.PI, 0); c.stroke(); c.restore();
+    const txt = (t, x, y, size, col, w, al, font, sp) => {
+      c.font = (w || 700) + ' ' + size + 'px ' + (font || FD); c.fillStyle = col; c.textAlign = al || 'left';
+      if (sp && 'letterSpacing' in c) c.letterSpacing = sp + 'px'; c.fillText(t, x, y); if ('letterSpacing' in c) c.letterSpacing = '0px';
+    };
+    const fit = (t, max, size, w, font) => { let z = size; c.font = (w || 700) + ' ' + z + 'px ' + (font || FD); while (z > 18 && c.measureText(t).width > max) { z -= 2; c.font = (w || 700) + ' ' + z + 'px ' + (font || FD); } return z; };
+    const rr = (x, y, w, h, rad) => { c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, rad); else c.rect(x, y, w, h); };
+
+    // brand
+    { // logo + wordmark, centered as one group whatever font the phone ends up using
+      c.font = '800 46px ' + FD; if ('letterSpacing' in c) c.letterSpacing = '2px';
+      const w1 = c.measureText('PERFECT').width, gap = 14, w2 = c.measureText('SEASON').width; if ('letterSpacing' in c) c.letterSpacing = '0px';
+      const tot = 44 + 16 + w1 + gap + w2, x0 = 540 - tot / 2, bx = x0 + 22;
+      c.fillStyle = AMB; c.beginPath(); c.arc(bx, 262, 22, 0, 7); c.fill(); c.strokeStyle = '#1a1100'; c.lineWidth = 3;
+      c.beginPath(); c.arc(bx, 262, 22, 0, 7); c.moveTo(bx - 22, 262); c.lineTo(bx + 22, 262); c.moveTo(bx, 240); c.lineTo(bx, 284); c.stroke();
+      txt('PERFECT', x0 + 60, 280, 46, AMB, 800, 'left', FD, 2); txt('SEASON', x0 + 60 + w1 + gap, 280, 46, TXT, 800, 'left', FD, 2);
+    }
+    txt([COMPS[S.comp] ? COMPS[S.comp].name : '', S.hard ? 'HARD MODE' : '', eraLabel()].filter(Boolean).join('  ·  ').toUpperCase(), 540, 336, 28, MUTE, 600, 'center', FD, 3);
+
+    // team, record, result
+    let y = 440;
+    if (cup) { c.drawImage(cup, 480, 360, 120, 120); y = 520; }
+    const tn = String(S.teamName || 'My Team').toUpperCase();
+    txt(tn, 540, y, fit(tn, 920, 64, 800), TXT, 800, 'center', FD, 2);
+    c.save(); c.shadowColor = champ ? 'rgba(255,182,39,.7)' : 'rgba(255,107,44,.45)'; c.shadowBlur = 60;
+    const rec = r.w + '-' + r.l; txt(rec, 540, y + 290, fit(rec, 980, 300, 800), champ ? AMB : '#ffffff', 800, 'center'); c.restore();
+    const rl = (champ ? 'Champions' : resultLabel(L)).replace(/<[^>]+>/g, '').toUpperCase();
+    const rz = fit(rl, 860, 46, 800); c.font = '800 ' + rz + 'px ' + FD; const bw = Math.min(960, c.measureText(rl).width + 90);
+    c.fillStyle = champ ? AMB : 'rgba(255,255,255,.09)'; rr(540 - bw / 2, y + 340, bw, 84, 42); c.fill();
+    if (!champ) { c.strokeStyle = 'rgba(255,107,44,.6)'; c.lineWidth = 2; rr(540 - bw / 2, y + 340, bw, 84, 42); c.stroke(); }
+    txt(rl, 540, y + 397, rz, champ ? '#1a1100' : TXT, 800, 'center', FD, 1);
+
+    // numbers
+    y += 440;
+    const margin = (r.pf - r.pa) / G, pw = (L.poGames || []).filter(g => g.win).length, pl = (L.poGames || []).filter(g => !g.win).length;
+    const kp = [['SCORE', Core.calcScore(L, S.hard)], ['BEST STREAK', L.longestW], ['AVG MARGIN', (margin > 0 ? '+' : '') + margin.toFixed(1)], ['PLAYOFFS', pw + '-' + pl]];
+    kp.forEach((k, i) => {
+      const x = 60 + i * 246; c.fillStyle = 'rgba(255,255,255,.05)'; rr(x, y, 226, 132, 16); c.fill(); c.fillStyle = AMB; c.fillRect(x, y + 22, 5, 88);
+      txt(String(k[1]), x + 113, y + 78, fit(String(k[1]), 190, 60, 800), '#ffffff', 800, 'center'); txt(k[0], x + 113, y + 112, 22, MUTE, 700, 'center', FD, 2);
+    });
+
+    // starting five: jerseys
+    y += 190;
+    txt('STARTING FIVE', 540, y, 30, AMB, 800, 'center', FD, 4);
+    five.forEach((p, i) => {
+      const cx = 108 + i * 216, im = imgs[i];
+      if (im) c.drawImage(im, cx - 80, y + 22, 160, 160);
+      const nm = shortName(p.name).toUpperCase();
+      txt(nm, cx, y + 222, fit(nm, 200, 34, 700), TXT, 700, 'center');
+      txt((p.slot || '') + '  ' + (p.fromSeason || '') + ' ' + (p.fromTm || ''), cx, y + 258, 22, MUTE, 600, 'center', FD, 1);
+      if (!S.hard || S.revealed) { const o = String(dp(p)); c.fillStyle = 'rgba(255,182,39,.14)'; rr(cx - 34, y + 274, 68, 40, 10); c.fill(); txt(o, cx, y + 304, 28, AMB, 800, 'center'); }
+    });
+
+    // bench
+    y += 360;
+    txt('BENCH', 540, y, 26, MUTE, 800, 'center', FD, 4);
+    const bl = bench.map(p => shortName(p.name)).join('  ·  ');
+    txt(bl, 540, y + 48, fit(bl, 960, 34, 600, FB), TXT, 600, 'center', FB);
+
+    // call to action
+    const cta = 'CAN YOU GO ' + GAMES + '-0?';
+    const cy = Math.max(1640, y + 150);
+    txt(cta, 540, cy, fit(cta, 900, 64, 800), AMB, 800, 'center', FD, 2);
+    txt('Draft 10. Coach them. Chase the perfect season.', 540, cy + 50, 30, MUTE, 500, 'center', FB);
     return cv;
   }
   // Shot chart of the finished game: every shot at the spot it was taken, both teams' players on the sides, a click on a player filters his shots.
@@ -2477,7 +2537,7 @@
     async share() {
       const f = t => { const el = document.getElementById('saveInfo'); if (el) el.textContent = t; };
       try {
-        const cv = shareCanvas(), blob = await new Promise(res => cv.toBlob(res, 'image/png')), file = new File([blob], 'perfect-season.png', { type: 'image/png' });
+        const cv = await shareCanvas(), blob = await new Promise(res => cv.toBlob(res, 'image/png')), file = new File([blob], 'perfect-season.png', { type: 'image/png' });
         const PL = window.Capacitor && window.Capacitor.Plugins;
         if (APP && PL && PL.Share && PL.Filesystem) {
           // native share sheet (needs the Share and Filesystem plugins from the next app build)
@@ -2491,7 +2551,8 @@
         if (APP) {
           const url = URL.createObjectURL(blob);
           closeModal();
-          document.body.insertAdjacentHTML('beforeend', `<div class="modal"><div class="box sharebox"><h2>Share card</h2><p class="note">Take a screenshot of this card to share it.</p><img class="shareimg" alt="Share card" src="${url}"><div class="ctrl"><button class="btn pri" data-a="closemodal">Close</button></div></div></div>`);
+          document.body.insertAdjacentHTML('beforeend', `<div class="modal sharefull" data-a="closemodal"><img class="shareimg" alt="Share card" src="${url}"><div class="sharehint">Take a screenshot to share it. Tap to close.</div></div>`);
+          setTimeout(() => { const h = document.querySelector('.sharehint'); if (h) h.classList.add('gone'); }, 2500);
           f('');
           return;
         }
