@@ -33,7 +33,7 @@ ili EuroLeague), pa ih vodiš kroz celu sezonu i plejof, simulacijom ili treners
      u `app/android/app/build.gradle`. **Trenutno je 2, sledeći je 3.** Pre builda: `npx cap sync android`.
    - **Izmena šeme baze:** daj Filipu tačan SQL da ga pokrene u Neon SQL editoru, i dopiši ga u `schema.sql`.
 5. **Isporuka izmena:** pravi zip sa promenjenim fajlovima u istoj strukturi foldera (npr. `public/app.js`), nazvan
-   `updateNN.zip` (poslednji je **update77**, sledeći je **update78**). Filip ga raspakuje u koren projekta preko
+   `updateNN.zip` (poslednji je **update78**, sledeći je **update79**). Filip ga raspakuje u koren projekta preko
    postojećih fajlova i pushuje na GitHub, a Vercel sam deployuje. Šalji samo ono što si stvarno menjao.
 6. **Ništa da se ne pokvari:** pre isporuke pokreni `npm test` (58 testova, svi moraju da prođu) i proveri izmenu u
    headless Chrome-u na veličini telefona (odeljak 12). Reci iskreno šta nisi mogao da proveriš (prave reklame, pravi telefon).
@@ -266,5 +266,6 @@ U aplikaciji se za sada prikazuje preko celog ekrana za screenshot; pravi Androi
 - update73: poravnanje rezultata, kartica poslednje serije pre XP-a, Run tab u jednom redu.
 - update74: Your leaders u kartici serije, re-spin tek posle zatvaranja reklame.
 - update75: re-spin bez kašnjenja posle zatvaranja reklame.
+- update78: brojač simulacije sezone u jednom redu na uskim telefonima (360px).
 - update77: nova share kartica (story format) i prikaz preko celog ekrana u aplikaciji.
 - update76: drugi signal zatvaranja reklame (vidljivost stranice), da re-spin ne čeka ako plugin ne javi zatvaranje.
