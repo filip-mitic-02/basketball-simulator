@@ -292,7 +292,8 @@
   }
   // Sends only the decisions made during the season. The server replays them and the result shown afterwards is the server's.
   async function submitRun() {
-    if (!S.acct || !S.D || !S.D.id) return { state: 'guest' };
+    if (!S.acct) return { state: 'guest' };
+    if (!S.D || !S.D.id) return { state: 'local' };
     try {
       const r = await api('/api/runs', { method: 'POST', body: JSON.stringify({ id: S.D.id, log: S.SE.log }) });
       if (r.reward && S.prog) setProg({ ...S.prog, ...r.reward.state, coins: r.reward.coinsTotal });
@@ -1344,7 +1345,7 @@
     if (!S.saved) {
       S.saved = true; persist(); const endRun = S.run; S.run = null; S.resume = null;
       const msg = { saved: 'Result verified and saved to your account.', guest: 'Sign in with Google to save results.', version: 'The game was updated while you played, so this result cannot be saved. Reload to play the new version.',
-        dup: 'This season was already submitted.', invalid: 'The server could not verify this season, so it was not saved.', error: 'Saving failed. Try again later.' };
+        dup: 'This season was already submitted.', local: 'This draft was started before your account finished loading, so the result could not be saved. Your next season will count.', invalid: 'The server could not verify this season, so it was not saved.', error: 'Saving failed. Try again later.' };
       // App: the series that ended the season comes first; the XP and coin reveal waits until it is closed.
       const last = APP ? lastSeries(L) : null;
       const gate = last ? new Promise(res => { S.seriesGate = res; }) : Promise.resolve();
@@ -2118,7 +2119,11 @@
       <div class="eyebrow" style="margin:16px 0 8px">Shot chart</div>${shotChart(G)}
       <div class="ctrl"><button class="btn pri" data-a="finish">Continue</button></div></div></div>`);
   }
-  const closeModal = () => document.querySelectorAll('.modal').forEach(m => m.remove());
+  const closeModal = () => document.querySelectorAll('.modal').forEach(m => {
+    // The series card at the end of a season holds back the XP and coin reveal. Closing it any other way (Android Back) must release it too.
+    if (m.querySelector('[data-a=seriesok]') && S.seriesGate) { const g = S.seriesGate; S.seriesGate = null; setTimeout(g, 0); }
+    m.remove();
+  });
   function routeByPhase() {
     const ph = S.L.phase;
     if (['eliminated', 'champion', 'done'].includes(ph)) { S.saved = false; go('end'); } else if (ph === 'playoffs') { go('po'); seriesNews(); poSnapTake(); } else go('hub');
@@ -2335,6 +2340,16 @@
     hard(d) { S.hard = d.v === '1'; document.querySelectorAll('.mode').forEach((m, i) => m.classList.toggle('on', (i === 1) === S.hard)); if (APP) { S.modeShown = true; const el = document.getElementById('modeinfo'); if (el) el.textContent = MODE_TXT[S.hard ? 1 : 0]; } },
     async start(d) {
       setPool(); if (S.pool.length < MIN_POOL || S.starting) return;
+      // The account check runs when the app opens. A draft started before it finished would be a guest draft (never saved,
+      // no XP), so wait for it first (a few seconds at most).
+      if (S.acctReady && !S.acctChecked) {
+        S.starting = true; const b = document.querySelector('[data-a=start]'); if (b) b.textContent = 'Loading...';
+        await Promise.race([S.acctReady, new Promise(r => setTimeout(r, 8000))]);
+        // App with a saved device key but no account yet (the first check failed on a weak connection): try once more.
+        if (!S.acct && APP && devKey()) await Promise.race([initAccount().catch(() => { }), new Promise(r => setTimeout(r, 8000))]);
+        S.acctChecked = true; S.starting = false;
+        if (S.screen !== 'menu') return;
+      }
       if (resumable() && !(d && d.force)) {
         if (!document.querySelector('.modal')) document.body.insertAdjacentHTML('beforeend', '<div class="modal"><div class="box"><h2>Start a new draft?</h2><p>Your unfinished run will be replaced and cannot be resumed.</p><div class="ctrl"><button class="btn pri" data-a="closemodal">Keep it</button><button class="btn" data-a="start" data-force="1">Start new</button></div></div></div>');
         return;
@@ -2696,7 +2711,7 @@
   ensureData().then(() => {
     Report.setCore(Core, E);
     try { S.lview = localStorage.getItem('ps_lview') === 'court' ? 'court' : 'list'; } catch (e) { }
-    setPool(); readStored(); S.screen = 'menu'; render(); initAccount();
+    setPool(); readStored(); S.screen = 'menu'; render(); S.acctReady = initAccount().catch(() => { });
     setTimeout(() => { Object.values(COMPS).forEach(c => { if (!S.cache[c.id]) fetch(c.file).then(r => r.json()).then(D => { if (!S.cache[c.id]) S.cache[c.id] = Core.mkTeams(D); }).catch(() => { }); }); }, 2500);
   }).catch(err => { app.innerHTML = '<div class="loading">Could not load data: ' + esc(err.message) + '</div>'; });
   window.__S = S; window.__dp = dp; window.__xpov = xpOv; window.__render = render; window.__setProg = setProg;
