@@ -294,14 +294,99 @@
   async function submitRun() {
     if (!S.acct) return { state: 'guest' };
     if (!S.D || !S.D.id) return { state: 'local' };
-    try {
-      const r = await api('/api/runs', { method: 'POST', body: JSON.stringify({ id: S.D.id, log: S.SE.log }) });
-      if (r.reward && S.prog) setProg({ ...S.prog, ...r.reward.state, coins: r.reward.coinsTotal });
-      loadProfile();
-      return { state: 'saved', summary: r.summary, reward: r.reward };
-    } catch (e) {
-      return { state: e && e.status === 409 && e.code === 'version' ? 'version' : e && e.status === 409 ? 'dup' : e && e.status === 400 ? 'invalid' : 'error' };
+    // A weak connection or a server hiccup should not cost the season: try a few times before giving up.
+    // The server accepts a season only once, so an answer lost on the way back shows up as "dup" (already saved).
+    const body = JSON.stringify({ id: S.D.id, log: S.SE.log });
+    for (let k = 0; ; k++) {
+      try {
+        const r = await api('/api/runs', { method: 'POST', body });
+        if (r.reward && S.prog) setProg({ ...S.prog, ...r.reward.state, coins: r.reward.coinsTotal });
+        loadProfile();
+        return { state: 'saved', summary: r.summary, reward: r.reward };
+      } catch (e) {
+        const st = e && e.status;
+        if (st === 409) { if (e.code !== 'version') loadProfile(); return { state: e.code === 'version' ? 'version' : 'dup' }; }
+        if (st === 400) return { state: 'invalid' };
+        if (k >= 2 || (st && st < 500 && st !== 429)) return { state: 'error' };
+        await new Promise(r => setTimeout(r, k ? 4000 : 1500));
+      }
     }
+  }
+  // A finished season whose result could not be sent stays on the phone (snapshot with done: true) and is sent in the background
+  // the next time the game opens or a new draft starts. Only answers that settle it (saved, already saved, refused) remove it.
+  function dropDone(id) {
+    try { const cur = JSON.parse(localStorage.getItem(RUN_KEY)); if (cur && cur.done && cur.d && cur.d.id === id) localStorage.removeItem(RUN_KEY); } catch (e) { }
+    if (S.stored && S.stored.done && S.stored.d.id === id) S.stored = null;
+  }
+  function flushDone() {
+    const st = S.stored;
+    if (!st || !st.done || !st.d || !st.d.id || !S.acct || S.acct.id !== st.acct) return Promise.resolve();
+    if (S.flushing) return S.flushing;
+    S.flushing = (async () => {
+      const log = (st.log || []).slice(); if (st.live) log.push(st.live);
+      let r = null, settled = false;
+      try { r = await api('/api/runs', { method: 'POST', body: JSON.stringify({ id: st.d.id, log }) }); settled = true; }
+      catch (e) { settled = !!(e && (e.status === 400 || e.status === 404 || e.status === 409)); }
+      if (!settled) return;
+      dropDone(st.d.id);
+      if (r && r.reward) {
+        if (S.prog) setProg({ ...S.prog, ...r.reward.state, coins: r.reward.coinsTotal });
+        toast(`Your last season was saved: +${r.reward.xp} XP, +${r.reward.coins} coins.`);
+      }
+      loadProfile(true);
+    })().catch(() => { }).finally(() => { S.flushing = null; });
+    return S.flushing;
+  }
+  // The Start draft button keeps its label and shows a small spinner while the account or the server is being asked.
+  function startBusy(on) {
+    const b = document.querySelector('[data-a=start]'); if (!b) return;
+    b.classList.toggle('busy', on); b.setAttribute('aria-busy', on ? 'true' : 'false');
+    const sp = b.querySelector('.bspin');
+    if (on && !sp) b.insertAdjacentHTML('beforeend', '<i class="bspin" aria-hidden="true"></i>'); else if (!on && sp) sp.remove();
+  }
+  // ---------- first-run tips (app only): three short cards on the first draft and the first game day ----------
+  // Shown once each, at the top of the screen, and gone as soon as the player does the thing (or taps Got it).
+  // Players who already finished a season never see them; Rules has "Show tips again".
+  const TIP_KEY = 'ps_tips';
+  const TIPS = [
+    ['spin', () => S.screen === 'draft' && S.D && S.D.round === 0 && S.D.phase === 'idle', '[data-a=spin]',
+      () => 'Spin for a random team and season from your era, then take one player from that roster. Ten spins, ten players.'],
+    ['pick', () => S.screen === 'draft' && S.D && S.D.round === 0 && S.D.phase === 'choose', null,
+      () => 'Tap a player, then an orange spot on the court. You need two players at every position. Not happy with the team? You have one free re-spin.'],
+    ['coach', () => S.screen === 'hub' && S.L && S.L.rec && S.L.rec[0] && S.L.rec[0].w + S.L.rec[0].l === 0, '[data-a=play]',
+      () => `Coach a game possession by possession, or quick sim straight to the result. One loss ends the ${RL().games}-0 chase, so coach the big ones.`]
+  ];
+  function tipsSeen() { try { return JSON.parse(localStorage.getItem(TIP_KEY)) || {}; } catch (e) { return {}; } }
+  function tipsSave(o) { try { localStorage.setItem(TIP_KEY, JSON.stringify(o)); } catch (e) { } }
+  function tipHide() {
+    const el = document.getElementById('tipcard'); if (el) el.remove();
+    document.querySelectorAll('.tipglow').forEach(x => x.classList.remove('tipglow'));
+    S.tipShown = null;
+  }
+  function tipTick() {
+    let seen = tipsSeen();
+    if (!seen.all && !seen.again && S.prog && S.prog.xp > 0) { seen = { all: 1 }; tipsSave(seen); }
+    if (seen.all || TIPS.every(t => seen[t[0]])) { tipHide(); return; }
+    const k = TIPS.findIndex(t => !seen[t[0]] && t[1]()), cur = k >= 0 ? TIPS[k] : null;
+    if (S.tipShown && (!cur || cur[0] !== S.tipShown)) { seen[S.tipShown] = 1; tipsSave(seen); tipHide(); }
+    if (!cur) return;
+    if (document.querySelector('.modal') || document.getElementById('xpov') || S.sheet) { if (S.tipShown) { const el = document.getElementById('tipcard'); if (el) el.hidden = true; } return; }
+    if (S.tipShown === cur[0]) {
+      const el = document.getElementById('tipcard'); if (el) el.hidden = false;
+      const t = cur[2] && document.querySelector(cur[2]); if (t && !t.classList.contains('tipglow')) t.classList.add('tipglow');
+      return;
+    }
+    tipHide(); S.tipShown = cur[0];
+    const el = document.createElement('div'); el.id = 'tipcard'; el.className = 'tipcard'; el.setAttribute('role', 'status');
+    el.innerHTML = `<div class="tipk">Tip ${k + 1} of ${TIPS.length}</div><p>${esc(cur[3]())}</p><button class="btn pri" data-a="tipok">Got it</button>`;
+    document.body.appendChild(el);
+    const t = cur[2] && document.querySelector(cur[2]); if (t) t.classList.add('tipglow');
+  }
+  function toast(text) {
+    let el = document.getElementById('toast');
+    if (!el) { el = document.createElement('div'); el.id = 'toast'; el.className = 'toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+    el.textContent = text; el.classList.add('on');
+    clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 4500);
   }
 
   // ---------- the run in progress survives closing the app ----------
@@ -318,7 +403,8 @@
         stage: S.run, revealed: !!S.revealed, seed: S.seed == null ? null : S.seed, plan: S.plan ? Core.planOf(S.plan) : null,
         d: { id: D.id || null, round: D.round, skips: D.skips, bonus: D.bonus || 0, scouts: D.scouts || 0, scoutedId: D.scoutedId || null, dirty: !!D.dirty,
           phase: D.phase, cur: D.cur ? D.cur.id : null, pend: D.pend || null, slot: D.slot ? D.slot.slice() : null, arranged: !!D.arranged, refs: (D.refs || []).slice(), el: D.picks.map(p => p._el ? p._el.slice() : null) },
-        log: SE ? SE.log : null, live: SE && SE.cur ? [SE.cur.playoff ? 'lp' : 'lg', SE.cur.ops] : null
+        log: SE ? SE.log : null, live: SE && SE.cur ? [SE.cur.playoff ? 'lp' : 'lg', SE.cur.ops] : null,
+        done: !!(SE && ['eliminated', 'champion', 'done'].includes(SE.L.phase))
       };
       localStorage.setItem(RUN_KEY, JSON.stringify(snap));
     } catch (e) { }
@@ -331,7 +417,7 @@
     S.stored = st;
   }
   // A signed-in run belongs to that account (the server holds its draft); a guest run can be picked up by anyone on this device.
-  const storedUsable = () => { const st = S.stored; return !!st && (!st.d.id || (!!S.acct && S.acct.id === st.acct)); };
+  const storedUsable = () => { const st = S.stored; return !!st && !st.done && (!st.d.id || (!!S.acct && S.acct.id === st.acct)); };
   function resumable() { return (!!S.run && !!S.resume && !!S.D) || (!S.run && storedUsable()); }
   const resumeStage = () => S.run && S.resume ? S.run : S.stored ? S.stored.stage : null;
   function restoreFailed(msg) { clearRun(); S.restoreMsg = msg || 'Your unfinished run could not be restored.'; S.screen = 'menu'; render(); }
@@ -456,7 +542,7 @@
           <button class="mode ${S.hard ? 'on' : ''}" data-a="hard" data-v="1"><span class="mi">${ICON_BLIND}</span><span class="mt"><span class="mh"><h3>Hard</h3><span class="tag hot">Score x1.5</span></span><p>Stats and overalls are hidden. One Scout per draft reveals a full roll.</p></span></button>
         </div>
         <div class="note" style="margin:10px 0 18px">The season plays exactly the same in both modes. Hard only changes how you draft.</div>
-        <button class="btn pri go" data-a="start" id="startbtn" ${S.pool.length < MIN_POOL ? 'disabled' : ''}>Start draft</button><p class="note" id="startErr" role="alert"></p>
+        <button class="btn pri go${S.starting ? ' busy' : ''}" data-a="start" id="startbtn" ${S.pool.length < MIN_POOL ? 'disabled' : ''}>Start draft${S.starting ? '<i class="bspin" aria-hidden="true"></i>' : ''}</button><p class="note" id="startErr" role="alert"></p>
         <div class="note" style="margin-top:8px">${S.comp === 'el' ? 'Opponents are ' + (RL().teams - 1) + ' EuroLeague rosters from the same era. 38 games, then the top eight go to the playoffs.' : 'Opponents are 29 historical rosters from the same era.'}</div>
       </section>
     </div>
@@ -870,7 +956,7 @@
           <button class="mode am-mode ${S.hard ? 'on' : ''}" data-a="hard" data-v="1"><span class="mi">${ICON_BLIND}</span><span class="mt"><h3>Hard</h3><span class="tag hot">Score x1.5</span></span></button>
         </div>
         <div class="note am-minfo" id="modeinfo">${S.modeShown ? MODE_TXT[S.hard ? 1 : 0] : ''}</div></section>
-      <button class="btn pri go" data-a="start" id="startbtn" ${S.pool.length < MIN_POOL ? 'disabled' : ''}>Start draft</button><p class="note" id="startErr" role="alert"></p>
+      <button class="btn pri go${S.starting ? ' busy' : ''}" data-a="start" id="startbtn" ${S.pool.length < MIN_POOL ? 'disabled' : ''}>Start draft${S.starting ? '<i class="bspin" aria-hidden="true"></i>' : ''}</button><p class="note" id="startErr" role="alert"></p>
     </div>`;
   }
   const rkRow = (n, who, sub, rec, sc) => `<div class="lrow ${n === '' ? 'nn' : ''}">${n === '' ? '' : `<span class="ln num">${n}</span>`}<span class="lw">${who}<small>${sub}</small></span><span class="lr num">${rec}</span><span class="ls num">${sc}</span></div>`;
@@ -1338,25 +1424,33 @@
     });
     return `<div class="pglist">${out.join('')}</div>`;
   }
+  const SAVE_MSG = { saved: 'Result verified and saved to your account.', guest: 'Sign in with Google to save results.', version: 'The game was updated while you played, so this result cannot be saved. Reload to play the new version.',
+    dup: 'This season is already saved to your account.', local: 'This draft was started before your account finished loading, so the result could not be saved. Your next season will count.', invalid: 'The server could not verify this season, so it was not saved.',
+    error: 'Could not reach the server. Your result is kept on this phone and will be sent automatically.' };
+  const verdictRw = v => v.reward || (v.state === 'error' ? 'error' : false);
+  function showVerdict(v) {
+    const el = document.getElementById('saveInfo'); if (el) el.textContent = SAVE_MSG[v.state];
+    const rt = document.getElementById('retryBtn'); if (rt) { rt.hidden = v.state !== 'error'; rt.disabled = false; }
+    const rb = document.getElementById('rewardBox'); if (rb) rb.innerHTML = v.reward ? rewardHtml(v.reward, null) : S.acct ? '' : rb.innerHTML;
+  }
   SCREENS.end = () => {
     const L = S.L; if (!L.awards) LG.computeAwards(L); if (L.po && L.po.champ != null && !L.poAwards) LG.poAwards(L);
     const r = L.rec[0], ach = Core.achievements(L, S.hard), score = Core.calcScore(L, S.hard), res = resultLabel(L);
     const G = Math.max(1, r.w + r.l), champ = L.phase === 'champion', pw0 = (L.poGames || []).filter(g => g.win).length, pl0 = (L.poGames || []).filter(g => !g.win).length;
     if (!S.saved) {
       S.saved = true; persist(); const endRun = S.run; S.run = null; S.resume = null;
-      const msg = { saved: 'Result verified and saved to your account.', guest: 'Sign in with Google to save results.', version: 'The game was updated while you played, so this result cannot be saved. Reload to play the new version.',
-        dup: 'This season was already submitted.', local: 'This draft was started before your account finished loading, so the result could not be saved. Your next season will count.', invalid: 'The server could not verify this season, so it was not saved.', error: 'Saving failed. Try again later.' };
       // App: the series that ended the season comes first; the XP and coin reveal waits until it is closed.
       const last = APP ? lastSeries(L) : null;
       const gate = last ? new Promise(res => { S.seriesGate = res; }) : Promise.resolve();
       if (last) setTimeout(() => { closeModal(); document.body.insertAdjacentHTML('beforeend', seriesCard(L, last.s, last.ri, last.kind, '', 'seriesok')); }, 0);
-      if (APP && S.acct) gate.then(() => xpOv(S.verdict ? (S.verdict.reward || false) : null, `<div class="xpc"><div class="xpk">${esc(S.teamName)}</div><div class="xprec led num">${r.w}&ndash;${r.l}</div><h2 class="xpres ${champ ? 'champ' : ''}">${esc(champ ? 'Champions' : res.replace('Eliminated: ', 'Eliminated in the '))}</h2><div class="xpk">${champ ? 'Playoff record ' + pw0 + '-' + pl0 : L.userInPlayoffs ? 'Playoff record ' + pw0 + '-' + pl0 : 'Finished ' + seedOf(L) + ' in the conference'}</div><button class="btn pri xpgo" data-a="xpnext">Continue</button></div>`));
+      if (APP && S.acct) gate.then(() => xpOv(S.verdict ? verdictRw(S.verdict) : null, `<div class="xpc"><div class="xpk">${esc(S.teamName)}</div><div class="xprec led num">${r.w}&ndash;${r.l}</div><h2 class="xpres ${champ ? 'champ' : ''}">${esc(champ ? 'Champions' : res.replace('Eliminated: ', 'Eliminated in the '))}</h2><div class="xpk">${champ ? 'Playoff record ' + pw0 + '-' + pl0 : L.userInPlayoffs ? 'Playoff record ' + pw0 + '-' + pl0 : 'Finished ' + seedOf(L) + ' in the conference'}</div><button class="btn pri xpgo" data-a="xpnext">Continue</button></div>`));
+      const runId = S.D && S.D.id;
       submitRun().then(v => {
         S.verdict = v;
-        if (endRun && !S.run) clearRun();
-        if (APP && S.acct) gate.then(() => xpOv(v.reward || false));
-        const el = document.getElementById('saveInfo'); if (el) el.textContent = msg[v.state];
-        const rb = document.getElementById('rewardBox'); if (rb) rb.innerHTML = v.reward ? rewardHtml(v.reward, null) : S.acct ? '' : rb.innerHTML;
+        if (v.state === 'error') { /* the finished season stays on the phone until it is sent */ }
+        else if (endRun && !S.run) { if (runId) dropDone(runId); else clearRun(); }
+        if (APP && S.acct) gate.then(() => xpOv(verdictRw(v)));
+        showVerdict(v);
         if (v.state === 'saved' || v.state === 'guest') { if (APP && v.reward) S.pendingAd = true; else setTimeout(() => window.Ads && Ads.interstitial(), 1200); }
       });
     }
@@ -1384,7 +1478,7 @@
       ${L.po && L.po.champ != null ? `<div class="panel" style="margin-top:16px"><div class="eyebrow">Playoff awards</div>${poAwardsHtml(L)}</div>` : ''}
       <div class="panel" style="margin-top:16px"><div class="eyebrow">Regular season awards</div>${awardsHtml(L)}</div>
 `}
-      <div class="panel endacts" ${APP ? '' : 'style="margin-top:16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap"'}><button class="btn pri" data-a="newgame">New game</button><button class="btn" data-a="share">Share card</button><button class="btn" data-a="copy">Copy result</button><span class="note" id="saveInfo">${S.acct && S.D && S.D.id ? 'Verifying and saving result...' : 'Playing as guest: this result is not saved. Sign in with Google to keep results and achievements.'}</span></div>`;
+      <div class="panel endacts" ${APP ? '' : 'style="margin-top:16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap"'}><button class="btn pri" data-a="newgame">New game</button><button class="btn" data-a="share">Share card</button><button class="btn" data-a="copy">Copy result</button><span class="note" id="saveInfo">${S.verdict ? SAVE_MSG[S.verdict.state] : S.acct && S.D && S.D.id ? 'Verifying and saving result...' : 'Playing as guest: this result is not saved. Sign in with Google to keep results and achievements.'}</span><button class="btn" data-a="resubmit" id="retryBtn" ${S.verdict && S.verdict.state === 'error' ? '' : 'hidden'}>Try again</button></div>`;
   };
 
   // Android app: full-screen XP and coin reveal right after the season is saved; the result screen is behind it.
@@ -1398,6 +1492,7 @@
     if (X.stage === 1) { if (splash) el.innerHTML = splash; return; }
     rw = X.rw;
     if (rw === false) { el.remove(); xpDone(); return; }
+    if (rw === 'error') { el.innerHTML = `<div class="xpc"><div class="xpk">Season rewards</div><h2 class="xpres">Not sent yet</h2><p class="xpnote">Could not reach the server. Your result is kept on this phone and will be sent automatically.</p><button class="btn pri xpgo" data-a="resubmit">Try again</button><button class="btn xpgo xplater" data-a="xpclose">Later</button></div>`; return; }
     if (!rw) { el.innerHTML = '<div class="xpc"><div class="xps">Saving your result...</div></div>'; return; }
     const a = PG.stateOf(Math.max(0, rw.state.xp - rw.xp));
     el.innerHTML = `<div class="xpc"><div class="xpk">Season rewards</div><div class="xpbig"><b class="led num" id="xpn">+0</b><span>XP</span></div>
@@ -2309,7 +2404,8 @@
       <p><b>Playoffs.</b> ${S.comp === 'el' ? 'The top eight of the table play best-of-five quarterfinals, then the Final Four: two single-game semifinals and the final on neutral ground.' : 'Top eight in each conference, best-of-seven series up to the Finals.'}</p>
       <p><b>Progress.</b> Each finished season earns XP and coins. Levels give more coins, and coins buy cosmetics in the shop (court, card frame, title, name color). Cosmetics only change how the game looks. Two optional ads can give one extra re-spin in the draft and one extra trade in a season.</p>
       <p><b>Saving.</b> Results, achievements, XP and coins are saved only when you are signed in with Google. Guests play normally, but nothing is saved. We store your first name and last initial, your Google account ID, your finished seasons and your progress, nothing else.</p>
-      <div class="rulesacts"><button class="btn sm" data-a="delacct">Delete my account and data</button>${APP?'<button class="plink" data-a="privacy">Privacy policy</button>':'<a href="/privacy" target="_blank" rel="noopener">Privacy policy</a>'}</div>
+      <p class="rulesnote">Perfect Season is an independent fan game. It is not affiliated with, endorsed by or sponsored by the NBA, Euroleague Basketball, or any league, team or player.</p>
+      <div class="rulesacts">${APP ? '<button class="btn sm" data-a="tipsreset">Show tips again</button>' : ''}<button class="btn sm" data-a="delacct">Delete my account and data</button>${APP?'<button class="plink" data-a="privacy">Privacy policy</button>':'<a href="/privacy" target="_blank" rel="noopener">Privacy policy</a>'}</div>
       <div class="ctrl"><button class="btn pri" data-a="closemodal">Close</button></div></div></div>`);
     },
     closemodal() { closeModal(); },
@@ -2343,13 +2439,16 @@
       // The account check runs when the app opens. A draft started before it finished would be a guest draft (never saved,
       // no XP), so wait for it first (a few seconds at most).
       if (S.acctReady && !S.acctChecked) {
-        S.starting = true; const b = document.querySelector('[data-a=start]'); if (b) b.textContent = 'Loading...';
+        S.starting = true; startBusy(true);
         await Promise.race([S.acctReady, new Promise(r => setTimeout(r, 8000))]);
         // App with a saved device key but no account yet (the first check failed on a weak connection): try once more.
         if (!S.acct && APP && devKey()) await Promise.race([initAccount().catch(() => { }), new Promise(r => setTimeout(r, 8000))]);
-        S.acctChecked = true; S.starting = false;
+        S.acctChecked = true; S.starting = false; startBusy(false);
         if (S.screen !== 'menu') return;
       }
+      // A finished season that could not be sent earlier goes first, so the new draft never replaces it unsent.
+      if (!S.run && !S.stored) readStored();
+      if (S.stored && S.stored.done) { S.starting = true; startBusy(true); try { await flushDone(); } finally { S.starting = false; startBusy(false); } if (S.screen !== 'menu') return; }
       if (resumable() && !(d && d.force)) {
         if (!document.querySelector('.modal')) document.body.insertAdjacentHTML('beforeend', '<div class="modal"><div class="box"><h2>Start a new draft?</h2><p>Your unfinished run will be replaced and cannot be resumed.</p><div class="ctrl"><button class="btn pri" data-a="closemodal">Keep it</button><button class="btn" data-a="start" data-force="1">Start new</button></div></div></div>');
         return;
@@ -2357,17 +2456,17 @@
       closeModal(); clearRun(); S.restoreMsg = null; newDraft(); S.D.refs = [];
       S.runCfg = { comp: S.comp, hard: S.hard, from: S.from, to: S.to };
       if (S.acct) {                               // signed in: the draft lives on the server so results can be verified
-        S.starting = true;
+        S.starting = true; startBusy(true);
         try {
           const r = await api('/api/draft', { method: 'POST', body: JSON.stringify({ op: 'start', comp: S.comp, hard: S.hard, from: S.from, to: S.to, ver: Core.VERSION }) });
           S.D.id = r.id;
         } catch (e) {
-          S.starting = false; S.D = null;
+          S.starting = false; startBusy(false); S.D = null;
           const msg = e && e.status === 409 ? 'A new version of the game is available. Reload the page to continue.' : e && e.status === 429 ? 'Too many drafts started. Try again in a little while.' : 'Could not start the draft. Try again.';
           const el = document.getElementById('startErr'); if (el) el.textContent = msg; else alert(msg);
           return;
         }
-        S.starting = false;
+        S.starting = false; startBusy(false);
       }
       S.run = 'draft'; go('draft');
     },
@@ -2513,6 +2612,23 @@
     tab(d) { S.live.tab = d.v; renderSide(); },
     xpnext() { const X = S.xp; if (!X) return; X.stage = 2; xpOv(undefined); },
     xpclose() { const el = document.getElementById('xpov'); if (el) el.remove(); xpDone(); },
+    tipok() { const seen = tipsSeen(); if (S.tipShown) seen[S.tipShown] = 1; tipsSave(seen); tipHide(); },
+    tipsreset() { tipsSave({ again: 1 }); closeModal(); toast('Tips will show again on your next draft.'); },
+    async resubmit() {
+      if (S.resubmitting || !S.verdict || S.verdict.state !== 'error' || !S.SE) return;
+      S.resubmitting = true;
+      const ov = document.getElementById('xpov'); if (ov) ov.innerHTML = '<div class="xpc"><div class="xps">Saving your result...</div></div>';
+      const el = document.getElementById('saveInfo'); if (el) el.textContent = 'Saving your result...';
+      const rt = document.getElementById('retryBtn'); if (rt) rt.disabled = true;
+      let v; try { v = await submitRun(); } finally { S.resubmitting = false; }
+      S.verdict = v;
+      if (v.state !== 'error' && S.D && S.D.id) dropDone(S.D.id);
+      showVerdict(v);
+      if (APP && S.acct) {
+        if (v.reward) { S.xp = { stage: 2, rw: null }; xpOv(v.reward); }
+        else { const o = document.getElementById('xpov'); if (o) { if (v.state === 'error') xpOv('error'); else { o.remove(); xpDone(); } } }
+      }
+    },
     scteam(d) {
       const root = document.getElementById('shotchart'); if (!root) return;
       root.dataset.team = d.v; root.dataset.f = ''; root.classList.remove('filt');
@@ -2548,7 +2664,14 @@
       Core.finishLive(S.SE, G);
       S.G = null; routeByPhase();
     },
-    newgame() { S.saved = false; if (!S.run && S.verdict) clearRun(); go('menu'); },
+    newgame() {
+      S.saved = false;
+      if (!S.run && S.verdict) {
+        if (S.verdict.state === 'error') { S.resume = null; readStored(); flushDone(); }   // keep the unsent season and try again in the background
+        else clearRun();
+      }
+      go('menu');
+    },
     async share() {
       const f = t => { const el = document.getElementById('saveInfo'); if (el) el.textContent = t; };
       try {
@@ -2705,14 +2828,22 @@
 
   async function ensureData() {
     const c = S.comp;
-    if (!S.cache[c]) { const D = await (await fetch(CF().file)).json(); S.cache[c] = Core.mkTeams(D); }
+    if (!S.cache[c]) { const res = await fetch(CF().file); if (!res.ok) throw new Error('http ' + res.status); const D = await res.json(); S.cache[c] = Core.mkTeams(D); }
     S.teams = S.cache[c]; S.byId = new Map(S.teams.map(t => [t.id, t]));
   }
-  ensureData().then(() => {
+  // First load: a weak connection gets one more try before the player sees an error screen with a Try again button.
+  function loadFailed(err) {
+    app.innerHTML = `<div class="loadfail"><h2>Could not load the game</h2><p>Check your internet connection and try again.</p><button class="btn pri" id="loadRetry">Try again</button><small>${esc(err && err.message || '')}</small></div>`;
+    const b = document.getElementById('loadRetry'); if (b) b.onclick = () => location.reload();
+    window.addEventListener('online', () => location.reload(), { once: true });
+    const ld = document.getElementById('appload'); if (ld) ld.remove();
+  }
+  ensureData().catch(() => new Promise(r => setTimeout(r, 1500)).then(ensureData)).then(() => {
     Report.setCore(Core, E);
     try { S.lview = localStorage.getItem('ps_lview') === 'court' ? 'court' : 'list'; } catch (e) { }
-    setPool(); readStored(); S.screen = 'menu'; render(); S.acctReady = initAccount().catch(() => { });
+    setPool(); readStored(); S.screen = 'menu'; render(); S.acctReady = initAccount().catch(() => { }); S.acctReady.then(() => flushDone());
+    if (APP) setInterval(tipTick, 400);
     setTimeout(() => { Object.values(COMPS).forEach(c => { if (!S.cache[c.id]) fetch(c.file).then(r => r.json()).then(D => { if (!S.cache[c.id]) S.cache[c.id] = Core.mkTeams(D); }).catch(() => { }); }); }, 2500);
-  }).catch(err => { app.innerHTML = '<div class="loading">Could not load data: ' + esc(err.message) + '</div>'; });
+  }).catch(loadFailed);
   window.__S = S; window.__dp = dp; window.__xpov = xpOv; window.__render = render; window.__setProg = setProg;
 })();

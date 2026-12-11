@@ -33,9 +33,9 @@ ili EuroLeague), pa ih vodiš kroz celu sezonu i plejof, simulacijom ili treners
      u `app/android/app/build.gradle`. **Trenutno je 2, sledeći je 3.** Pre builda: `npx cap sync android`.
    - **Izmena šeme baze:** daj Filipu tačan SQL da ga pokrene u Neon SQL editoru, i dopiši ga u `schema.sql`.
 5. **Isporuka izmena:** pravi zip sa promenjenim fajlovima u istoj strukturi foldera (npr. `public/app.js`), nazvan
-   `updateNN.zip` (poslednji je **update79**, sledeći je **update80**). Filip ga raspakuje u koren projekta preko
+   `updateNN.zip` (poslednji je **update80**, sledeći je **update81**). Filip ga raspakuje u koren projekta preko
    postojećih fajlova i pushuje na GitHub, a Vercel sam deployuje. Šalji samo ono što si stvarno menjao.
-6. **Ništa da se ne pokvari:** pre isporuke pokreni `npm test` (58 testova, svi moraju da prođu) i proveri izmenu u
+6. **Ništa da se ne pokvari:** pre isporuke pokreni `npm test` (59 testova, svi moraju da prođu) i proveri izmenu u
    headless Chrome-u na veličini telefona (odeljak 12). Reci iskreno šta nisi mogao da proveriš (prave reklame, pravi telefon).
 7. **Rollback:** Vercel Instant Rollback (Hobby plan može da se vrati samo na neposredno prethodni deployment; posle
    rollbacka sledeći push mora ručno da se postavi preko "Promote to Production").
@@ -82,7 +82,7 @@ api/               Vercel serverless funkcije
 lib/               session.js (JWT, kolačić __Host-), db.js, http.js, google.js, draftlogic.js, shoplogic.js, sim.js, store.js, validate.js
 app/               Capacitor Android projekat (vidi 8)
 scripts/           pipeline podataka (Python) i alati (update-sim-lock.mjs, balance-check.mjs, measure-impact.mjs)
-tests/             node --test (58 testova), sim.lock.json
+tests/             node --test (59 testova), sim.lock.json
 schema.sql         cela šema baze (idempotentna, može da se pokrene ponovo)
 docs/ANDROID.md    uputstvo za Android
 README.md, SECURITY.md
@@ -232,7 +232,7 @@ U aplikaciji se za sada prikazuje preko celog ekrana za screenshot; pravi Androi
 
 ## 12. Kako testirati
 
-- `npm test`: 58 testova (server, draft, sim lock, statički fajlovi, e2e preko jsdom-a). Svi moraju da prođu.
+- `npm test`: 59 testova (server, draft, sim lock, statički fajlovi, e2e preko jsdom-a). Svi moraju da prođu.
 - Lokalno: `python3 -m http.server 8099 --directory public` i otvori `http://localhost:8099/?app=1` (app režim, gost, bez servera).
 - Headless Chrome (`--remote-debugging-port=9333`) sa malim CDP skriptama na viewportu 390x844 (DSF 3): klik na
   `[data-a=...]`, `p.eval(...)`, screenshot. Pomoćne globalne promenljive u igri: `window.__S` (stanje), `__render`,
@@ -272,5 +272,21 @@ U aplikaciji se za sada prikazuje preko celog ekrana za screenshot; pravi Androi
   ni video. Sada `start` čeka `S.acctReady` (najviše 8 s, dugme pokazuje "Loading..."), a ako nalog i dalje nije tu a
   device ključ postoji, proba još jednom. Ako se ipak završi sezona bez id-ja, poruka je jasna (`local`), ne "Sign in".
   Takođe: zatvaranje kartice serije na kraju sezone Back dugmetom sada pušta XP prikaz (`closeModal` razrešava `S.seriesGate`).
+- update80 (pregled pred produkciju):
+  - **Slanje rezultata otporno na mrežu:** `submitRun` pokuša 3 puta (pauze 1,5 s i 4 s) na grešku mreže/5xx/429. Ako i dalje ne
+    uspe, završena sezona ostaje na telefonu (snapshot sa `done: true`), XP prozor kaže "Not sent yet" sa **Try again** i **Later**,
+    a ekran rezultata ima dugme Try again (`resubmit`). Snapshot sa `done` se šalje u pozadini (`flushDone`) pri sledećem otvaranju,
+    posle New game i pre novog drafta (server poništava stari draft kad se otvori novi, pa mora prvo). Uspeh: toast
+    "Your last season was saved: +X XP, +Y coins". Briše se samo kad server odgovori saved/dup/invalid (`dropDone`). Završena sezona
+    se nikad ne nudi kao Resume. `dup` sada piše "This season is already saved to your account."
+  - `vercel.json`: `includeFiles` za runs/draft uključuje i `data-el.json` i `progress.js`; dodati unosi za `api/me.js` i `api/shop.js`.
+  - Prvo učitavanje: jedan automatski ponovni pokušaj, pa ekran "Could not load the game" sa Try again (i sam se osveži kad se vrati internet).
+  - Web sesija se produžava: `/api/me` posle dan dana od izdavanja kolačića izda novi (`refreshSession` u `lib/session.js`), plus test.
+  - Start draft: label ostaje, mali spinner dok se čeka nalog/server (`startBusy`, i u renderu dok je `S.starting`).
+  - Rules: napomena "independent fan game, not affiliated..." i (app) dugme **Show tips again**.
+  - Vodič pri prvom pokretanju (samo app): 3 kartice na vrhu ekrana (`TIPS`, `tipTick` svakih 400 ms): spin (pre prvog spina),
+    pick (prvi izbor), coach (prvi dan sezone). Nestaje kad igrač uradi radnju ili tapne Got it; `localStorage['ps_tips']`.
+    Ko već ima XP ne vidi vodič (`{all:1}`), osim posle "Show tips again" (`{again:1}`).
+    **Za snimanje klipova:** pre snimanja postaviti `localStorage.ps_tips = '{"all":1}'`.
 - update77: nova share kartica (story format) i prikaz preko celog ekrana u aplikaciji.
 - update76: drugi signal zatvaranja reklame (vidljivost stranice), da re-spin ne čeka ako plugin ne javi zatvaranje.

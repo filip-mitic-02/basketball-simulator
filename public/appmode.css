@@ -635,3 +635,34 @@ body.app .pgr b.num{font-variant-numeric:tabular-nums;text-align:right;min-width
 /* season sim counter: one line on narrow phones (360px wide), e.g. 55-16 */
 .simp-rec{white-space:nowrap;font-size:clamp(64px,24vw,104px)}
 .simp-rec small{font-size:.6em;margin:0 .06em}
+/* short notice at the bottom of the screen (e.g. an earlier season saved in the background) */
+.toast{position:fixed;left:50%;width:max-content;bottom:calc(92px + env(safe-area-inset-bottom,0px));transform:translate(-50%,16px);z-index:95;max-width:min(92vw,440px);
+  background:var(--panel2);border:1px solid rgba(255,176,32,.55);color:var(--text);padding:12px 18px;border-radius:14px;font-size:15px;line-height:1.35;text-align:center;
+  box-shadow:0 10px 30px rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+/* season result that could not be sent yet */
+.xpnote{color:var(--mute);font-size:16px;line-height:1.45;margin:0}
+.xplater{background:transparent;border-color:var(--line2)}
+#retryBtn[hidden]{display:none}
+/* first load failed (no connection) */
+.loadfail{min-height:70vh;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:24px}
+.loadfail h2{margin:0;font-size:28px}
+.loadfail p{margin:0;color:var(--mute);font-size:16px;max-width:320px;line-height:1.45}
+.loadfail .btn{min-width:200px;min-height:50px;font-size:18px;margin-top:6px}
+.loadfail small{color:var(--dim);font-size:12px}
+/* Start draft: small spinner while the account or the server answers (the label stays) */
+.bspin{display:inline-block;width:.8em;height:.8em;margin-left:.55em;border:3px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-.08em;animation:bspin .75s linear infinite}
+@keyframes bspin{to{transform:rotate(360deg)}}
+[data-a=start].busy{pointer-events:none;filter:saturate(.85)}
+/* first-run tips (app) */
+.tipcard{position:fixed;left:12px;right:12px;top:calc(62px + env(safe-area-inset-top,0px));z-index:60;max-width:460px;margin:0 auto;
+  background:linear-gradient(180deg,#1c2640,#141b2c);border:1px solid rgba(255,176,32,.7);border-radius:16px;padding:14px 16px 14px;
+  box-shadow:0 14px 34px rgba(0,0,0,.55),0 0 0 4px rgba(255,176,32,.08);display:grid;grid-template-columns:1fr auto;gap:4px 14px;align-items:center;animation:tipin .35s cubic-bezier(.2,.8,.2,1) both}
+.tipcard[hidden]{display:none}
+.tipcard .tipk{grid-column:1/-1;font-family:var(--display);letter-spacing:.16em;text-transform:uppercase;color:var(--amber);font-size:13px}
+.tipcard p{margin:0;font-size:15px;line-height:1.4;color:var(--text)}
+.tipcard .btn{min-height:44px;padding:8px 16px;font-size:16px;white-space:nowrap}
+@keyframes tipin{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
+.tipglow{animation:tipglow 1.6s ease-in-out infinite}
+@keyframes tipglow{0%,100%{box-shadow:0 0 0 0 rgba(255,176,32,.0)}50%{box-shadow:0 0 0 6px rgba(255,176,32,.45)}}
+.rulesnote{color:var(--mute);font-size:13px;line-height:1.45}

@@ -34,3 +34,17 @@ test('origin check for state-changing requests', () => {
 test('cookie parsing', () => {
   assert.deepEqual(parseCookies({ headers: { cookie: 'a=1; b=x%20y' } }), { a: '1', b: 'x y' });
 });
+test('a session older than a day is renewed when the profile is read, a fresh one is left alone', async () => {
+  const { refreshSession } = await import('../lib/session.js');
+  const { SignJWT } = await import('jose');
+  const key = new TextEncoder().encode(process.env.SESSION_SECRET);
+  const mk = async ageSec => new SignJWT({ sub: 'u1' }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt(Math.floor(Date.now() / 1000) - ageSec).setAudience('session').setExpirationTime('3d').sign(key);
+  const res = () => { const h = {}; return { h, getHeader: k => h[k.toLowerCase()], setHeader: (k, v) => { h[k.toLowerCase()] = v; } }; };
+  const req = t => ({ headers: { cookie: `__Host-sid=${encodeURIComponent(t)}` } });
+  const r1 = res(); await refreshSession(req(await mk(2 * 86400)), r1, 'u1');
+  assert.match(String(r1.h['set-cookie']), /__Host-sid=.*Max-Age=1209600/);
+  const r2 = res(); await refreshSession(req(await mk(3600)), r2, 'u1');
+  assert.equal(r2.h['set-cookie'], undefined);
+  const r3 = res(); await refreshSession(req(await mk(2 * 86400)), r3, 'someone-else');
+  assert.equal(r3.h['set-cookie'], undefined);
+});

@@ -57,11 +57,17 @@
   "functions": {
     "api/runs.js": {
       "maxDuration": 30,
-      "includeFiles": "public/{engine.js,league.js,core.js,data.json}"
+      "includeFiles": "public/{engine.js,league.js,core.js,data.json,data-el.json,progress.js}"
     },
     "api/draft.js": {
       "maxDuration": 15,
-      "includeFiles": "public/{engine.js,league.js,core.js,data.json}"
+      "includeFiles": "public/{engine.js,league.js,core.js,data.json,data-el.json,progress.js}"
+    },
+    "api/me.js": {
+      "includeFiles": "public/progress.js"
+    },
+    "api/shop.js": {
+      "includeFiles": "public/progress.js"
     }
   }
 }
