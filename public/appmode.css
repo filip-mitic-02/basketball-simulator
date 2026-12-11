@@ -666,3 +666,41 @@ body.app .pgr b.num{font-variant-numeric:tabular-nums;text-align:right;min-width
 .tipglow{animation:tipglow 1.6s ease-in-out infinite}
 @keyframes tipglow{0%,100%{box-shadow:0 0 0 0 rgba(255,176,32,.0)}50%{box-shadow:0 0 0 6px rgba(255,176,32,.45)}}
 .rulesnote{color:var(--mute);font-size:13px;line-height:1.45}
+/* profile: Shop / Achievements tabs */
+.ptabs{margin-top:14px}
+.ptabs .ptn{font-family:var(--body,inherit);font-size:12px;color:var(--mute);margin-left:4px;letter-spacing:0}
+.ptabs .on .ptn{color:inherit;opacity:.8}
+/* achievements list */
+.achs .eyebrow{margin-bottom:6px}
+.achr{display:grid;gap:4px;padding:12px 0;border-top:1px solid var(--line)}
+.achs .eyebrow+.achr{border-top:0}
+.achr .acht{display:flex;align-items:center;gap:8px}
+.achr .acht b{font-family:var(--display);font-size:18px;letter-spacing:.03em;text-transform:uppercase}
+.achr .achok{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--amber);color:#0b1220;font-size:13px;font-weight:800}
+.achr .achd{font-size:14px;color:var(--mute);line-height:1.4}
+.achr .achw{font-size:13px;color:var(--amber);display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.achr .achw em{font-style:normal;color:var(--text)}
+.achr .achp{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;margin-top:2px}
+.achr .achp span{font-size:12px;color:var(--mute);min-width:48px;text-align:right}
+.achr .achp .lvbar{display:block;height:6px;width:100%}
+.achr.done .achp span{color:var(--amber)}
+.achr:not(.done) .acht b{color:var(--text)}
+/* shop: earned-only items and the title celebration preview */
+.sitem.earn{opacity:.72}
+.sitem .sd i{display:block;font-style:normal;color:var(--amber);margin-top:3px}
+.cxprev{height:56px;border-radius:8px;background:#0e1626;position:relative;overflow:hidden}
+.cxprev i{position:absolute;width:7px;height:3px;border-radius:1px}
+.cxprev.streamers i{width:3px;height:24px;border-radius:2px}
+.cxprev.fireworks i{width:4px;height:4px;border-radius:50%}
+/* XP overlay and result: achievements unlocked this season */
+.xpach{display:grid;gap:6px;padding:12px 14px;border:1px solid rgba(255,176,32,.55);border-radius:14px;background:rgba(255,176,32,.07);text-align:left}
+.xpach.late{opacity:0;animation:achin .45s ease-out 2.7s forwards}
+.xpach .xpk{color:var(--amber);letter-spacing:.12em;font-size:14px}
+.xpach .xpa{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
+.xpach .xpa b{font-family:var(--display);font-size:18px;text-transform:uppercase;letter-spacing:.03em}
+.xpach .xpa span{font-size:13px;color:var(--mute);display:flex;align-items:center;gap:4px}
+.xpach .xpa em{font-style:normal;color:var(--text)}
+.rwh .xpach{margin-top:10px}
+@keyframes achin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+/* title celebration canvas */
+#celeb{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:120}

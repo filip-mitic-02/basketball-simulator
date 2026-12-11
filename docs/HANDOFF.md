@@ -33,9 +33,9 @@ ili EuroLeague), pa ih vodiš kroz celu sezonu i plejof, simulacijom ili treners
      u `app/android/app/build.gradle`. **Trenutno je 2, sledeći je 3.** Pre builda: `npx cap sync android`.
    - **Izmena šeme baze:** daj Filipu tačan SQL da ga pokrene u Neon SQL editoru, i dopiši ga u `schema.sql`.
 5. **Isporuka izmena:** pravi zip sa promenjenim fajlovima u istoj strukturi foldera (npr. `public/app.js`), nazvan
-   `updateNN.zip` (poslednji je **update80**, sledeći je **update81**). Filip ga raspakuje u koren projekta preko
+   `updateNN.zip` (poslednji je **update81**, sledeći je **update82**). Filip ga raspakuje u koren projekta preko
    postojećih fajlova i pushuje na GitHub, a Vercel sam deployuje. Šalji samo ono što si stvarno menjao.
-6. **Ništa da se ne pokvari:** pre isporuke pokreni `npm test` (59 testova, svi moraju da prođu) i proveri izmenu u
+6. **Ništa da se ne pokvari:** pre isporuke pokreni `npm test` (61 testova, svi moraju da prođu) i proveri izmenu u
    headless Chrome-u na veličini telefona (odeljak 12). Reci iskreno šta nisi mogao da proveriš (prave reklame, pravi telefon).
 7. **Rollback:** Vercel Instant Rollback (Hobby plan može da se vrati samo na neposredno prethodni deployment; posle
    rollbacka sledeći push mora ručno da se postavi preko "Promote to Production").
@@ -82,7 +82,7 @@ api/               Vercel serverless funkcije
 lib/               session.js (JWT, kolačić __Host-), db.js, http.js, google.js, draftlogic.js, shoplogic.js, sim.js, store.js, validate.js
 app/               Capacitor Android projekat (vidi 8)
 scripts/           pipeline podataka (Python) i alati (update-sim-lock.mjs, balance-check.mjs, measure-impact.mjs)
-tests/             node --test (59 testova), sim.lock.json
+tests/             node --test (61 testova), sim.lock.json
 schema.sql         cela šema baze (idempotentna, može da se pokrene ponovo)
 docs/ANDROID.md    uputstvo za Android
 README.md, SECURITY.md
@@ -153,6 +153,13 @@ Zato `api/auth/native.js` posle prijave vraća i `device` (JWT, audience `device
   `<item name="android:windowBackground">@android:color/black</item>`.
 - `?app=1` na sajtu u browseru uključuje app režim (za testiranje bez telefona).
 
+**Build pred produkciju (versionCode 3)** — sve je u kodu spremno, čeka samo build:
+1. U `app/` folderu: `npm i @capacitor/share@7 @capacitor/filesystem@7 @capacitor/haptics@7`.
+2. U lokalnom `app/capacitor.config.json` (ne iz repoa!) u `"server"` dodati `"errorPath": "error.html"`.
+3. Proveriti da postoji `app/www/error.html` (stiže u update81).
+4. `npx cap sync android`, u `android/app/build.gradle` `versionCode 3` (i `versionName "1.1"`), pa Build → Generate Signed Bundle.
+5. Šta dobija: pravo Android deljenje slike (share), ekran "No connection / Try again" umesto Androidove greške, lagana vibracija na spin.
+
 ---
 
 ## 9. Google Play status
@@ -219,8 +226,19 @@ Dugme **Resume NBA/EuroLeague draft/season** na Play ekranu; igra pamti svoju li
 Prijavljena igra pripada tom nalogu. Novi draft pita pre nego što zameni nezavršenu igru.
 
 **Nalog i napredak:** XP, nivoi (do 100), novčići se dodeljuju samo na serveru posle verifikovane sezone.
-Shop (`progress.js`): slotovi `court`, `frame`, `title`, `namefx`. Gde se vide: teren (utakmica, draft i postava),
-okvir (lista u draftu, postava i ostale kartice), titula (rang lista, ispod imena u app-u), boja imena (gornja traka, rang lista).
+Shop (`progress.js`): slotovi `court`, `frame`, `title`, `namefx`, `fx`. Gde se vide: teren (utakmica, draft i postava),
+okvir (lista u draftu, postava i ostale kartice), titula (rang lista, ispod imena u app-u), boja imena (gornja traka, rang lista),
+`fx` = proslava titule (`celebrate()`, canvas preko ekrana posle kartice serije kad si šampion; confetti / gold / streamers / fireworks).
+Polja stavke: `price` (null = ne prodaje se, dobija se achievementom, `ach`), `lv` (traži nivo), `retired` (ne prodaje se više,
+vlasnici je zadržavaju; `title_unbeaten`). Server (`lib/shoplogic.js`) proverava sve to.
+
+**Achievementi** (`ACH` u `progress.js`, 21 komad u 4 težine; `lib/achlogic.js` `syncAchievements`): računaju se samo na serveru iz
+verifikovanih sezona (`store.achStats`: agregat iz `runs`), čuvaju se u postojećoj tabeli `user_items` kao `ach_<id>` (bez nove tabele,
+bez SQL-a), a titula achievementa kao obična stavka. `store.grantAch` je jedna atomska naredba: dodaje samo ono što fali i novčiće
+samo za upravo dodato, pa je bezbedno zvati više puta. Poziva se posle svake verifikovane sezone (`opSubmit`, rezultat ide u
+`reward.ach` i prikazuje se u XP prozoru) i u `GET /api/me` (dostiže stare sezone; `prog.achNew` -> toast, `prog.ach` = brojevi za
+napredak). "Clean Sweep" (titula bez poraza u plejofu) se vidi samo iz tekuće sezone (ili iz "Perfect year"), jer `runs` ne čuva poraze u plejofu.
+Profil/Shop ekran ima tabove **Shop / Achievements** (`S.ptab`).
 
 **Share kartica (`shareCanvas`):** 1080x1920 (story format), dresovi startne petorke, klupa, poziv "Can you go 82-0?".
 U aplikaciji se za sada prikazuje preko celog ekrana za screenshot; pravi Android meni za deljenje traži nove pluginove
@@ -232,7 +250,7 @@ U aplikaciji se za sada prikazuje preko celog ekrana za screenshot; pravi Androi
 
 ## 12. Kako testirati
 
-- `npm test`: 59 testova (server, draft, sim lock, statički fajlovi, e2e preko jsdom-a). Svi moraju da prođu.
+- `npm test`: 61 testova (server, draft, sim lock, statički fajlovi, e2e preko jsdom-a). Svi moraju da prođu.
 - Lokalno: `python3 -m http.server 8099 --directory public` i otvori `http://localhost:8099/?app=1` (app režim, gost, bez servera).
 - Headless Chrome (`--remote-debugging-port=9333`) sa malim CDP skriptama na viewportu 390x844 (DSF 3): klik na
   `[data-a=...]`, `p.eval(...)`, screenshot. Pomoćne globalne promenljive u igri: `window.__S` (stanje), `__render`,
@@ -288,5 +306,9 @@ U aplikaciji se za sada prikazuje preko celog ekrana za screenshot; pravi Androi
     pick (prvi izbor), coach (prvi dan sezone). Nestaje kad igrač uradi radnju ili tapne Got it; `localStorage['ps_tips']`.
     Ko već ima XP ne vidi vodič (`{all:1}`), osim posle "Show tips again" (`{again:1}`).
     **Za snimanje klipova:** pre snimanja postaviti `localStorage.ps_tips = '{"all":1}'`.
+- update81: achievementi (21, sa novčićima i titulama koje se ne kupuju: Champion, Sweeper, 70-Win Club, Ring Collector, The Hard Way,
+  Dynasty, Coaching Legend, 82-0, 38-0, Perfect), tab Achievements, prošireni shop (39 novih stavki: 29 u shopu, 11 traži nivo, i 10 titula iz achievementa), novi slot
+  proslava titule, "Unbeaten" se više ne prodaje, lagana vibracija kad spin stane (`tapFeel`, radi tek sa `@capacitor/haptics` u buildu),
+  `app/www/error.html` za ekran bez interneta (radi tek sa buildom, vidi "Build pred produkciju").
 - update77: nova share kartica (story format) i prikaz preko celog ekrana u aplikaciji.
 - update76: drugi signal zatvaranja reklame (vidljivost stranice), da re-spin ne čeka ako plugin ne javi zatvaranje.

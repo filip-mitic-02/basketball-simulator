@@ -26,6 +26,17 @@ export function memStore() {
     async getXp(u) { return usr(u).xp; },
     async getProfile(u) { const x = usr(u); return structuredClone(x); },
     async buyItem(u, item, price) { const x = usr(u); if (x.coins < price || x.owned.includes(item)) return false; x.coins -= price; x.owned.push(item); return true; },
-    async setEquipped(u, slot, item) { usr(u).equipped[slot] = item; }
+    async setEquipped(u, slot, item) { usr(u).equipped[slot] = item; },
+    async achStats(u) {
+      const R = runs.filter(r => r.userId === u), n = f => R.filter(f).length, mx = c => Math.max(0, ...R.filter(r => r.comp === c).map(r => r.wins));
+      return { seasons: R.length, titles: n(r => r.champion), hardTitles: n(r => r.champion && r.hard), hardSeasons: n(r => r.hard), nba: n(r => r.comp === 'nba'), el: n(r => r.comp === 'el'),
+        playoffs: n(r => r.result !== 'Missed playoffs'), nbaBest: mx('nba'), elBest: mx('el'), perfectYear: n(r => (r.achievements || []).includes('Perfect year')),
+        decades: new Set(R.map(r => r.eraLabel).filter(l => /^[0-9]{4}s$/.test(l))).size };
+    },
+    async grantAch(u, list) {
+      const x = usr(u), got = [];
+      list.forEach(({ item, coins }) => { if (!x.owned.includes(item)) { x.owned.push(item); x.coins += coins | 0; got.push(item); } });
+      return { got, coins: x.coins };
+    }
   };
 }

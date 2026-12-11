@@ -30,7 +30,12 @@ test('reward: coins include level-up coins and the level range is reported', () 
   assert.equal(r.from, 1); assert.ok(r.to >= 2); assert.equal(r.coins, r.seasonCoins + r.levelCoins); assert.ok(r.levelCoins >= P.levelCoins(2));
 });
 test('catalog: unique ids, every slot has a free default, prices are sane', () => {
-  const ids = new Set(); P.ITEMS.forEach(i => { assert.ok(!ids.has(i.id)); ids.add(i.id); assert.ok(P.SLOTS.some(s => s.id === i.slot)); assert.ok(i.price >= 0 && i.price <= 5000); });
+  const ids = new Set(); P.ITEMS.forEach(i => {
+    assert.ok(!ids.has(i.id)); ids.add(i.id); assert.ok(P.SLOTS.some(s => s.id === i.slot)); assert.ok(i.id.length <= 40);
+    if (i.price == null) assert.ok(i.ach && P.ACH_BY[i.ach] && P.ACH_BY[i.ach].title === i.id, 'earned item ' + i.id);   // never sold: belongs to one achievement
+    else assert.ok(i.price >= 0 && i.price <= 5000);
+  });
+  P.ACH.forEach(a => { assert.ok(P.achItem(a.id).length <= 40); assert.ok(a.coins > 0); if (a.title) assert.equal(P.byId[a.title].price, null); });
   P.SLOTS.forEach(s => { const d = P.byId[P.DEFAULTS[s.id]]; assert.ok(d && d.slot === s.id && d.price === 0); });
 });
 
@@ -57,7 +62,8 @@ test('a verified season awards XP and coins once, from the server summary, and t
   const out = await opSubmit(store, U, { id: d.id, log: JSON.parse(JSON.stringify(d.SE.log)) });
   const want = P.xpFor(s, d.SE.R.games).xp;
   assert.equal(out.reward.xp, want); assert.equal(store.users.get(U).xp, want);
-  assert.equal(store.users.get(U).coins, out.reward.coins); assert.equal(out.reward.state.xp, want);
+  const achCoins = out.reward.ach.reduce((t, x) => t + x.coins, 0);                  // first season: achievements add their own coins
+  assert.equal(store.users.get(U).coins, out.reward.coins + achCoins); assert.equal(out.reward.coinsTotal, store.users.get(U).coins); assert.equal(out.reward.state.xp, want);
   assert.equal(store.runs[0].xp, want);
   await assert.rejects(opSubmit(store, U, { id: d.id, log: d.SE.log }));               // a second submit of the same draft awards nothing more
   assert.equal(store.users.get(U).xp, want);
@@ -107,4 +113,34 @@ test('bonus trade is a logged decision: one extra trade, replayed by the server,
   const msg = log => { try { C.replay({ picks, pool, seed: 99, hard: false, name: 'T' }, log); } catch (e) { assert.ok(e instanceof C.Invalid); return e.message; } return 'ok'; };
   assert.equal(msg(JSON.parse(JSON.stringify(SE.log))), 'unfinished');   // accepted as a command; the season just is not finished
   assert.equal(msg([['bt'], ['bt']]), 'bonus');
+});
+
+test('achievements: earned once from verified seasons, coins and titles added once, retroactive on sync', async () => {
+  const { syncAchievements } = await import('../lib/achlogic.js');
+  const store = memStore(), d = await playedRun(store), s = C.summarize(d.SE);
+  const out = await opSubmit(store, U, { id: d.id, log: JSON.parse(JSON.stringify(d.SE.log)) });
+  const ids = out.reward.ach.map(a => a.id);
+  assert.ok(ids.includes('first_season'));
+  if (s.champ) assert.ok(ids.includes('first_title') && store.users.get(U).owned.includes('title_champion'));
+  const extra = out.reward.ach.reduce((a, x) => a + x.coins, 0);
+  assert.equal(store.users.get(U).coins, out.reward.coins + extra); assert.equal(out.reward.coinsTotal, store.users.get(U).coins);
+  const again = await syncAchievements(store, U, null); assert.deepEqual(again.ach, []); assert.equal(store.users.get(U).coins, out.reward.coins + extra);
+  // seasons played before achievements existed count too
+  store.runs.push({ userId: U, comp: 'nba', wins: 82, losses: 0, champion: true, hard: true, result: 'Champion', eraLabel: '1990s', achievements: ['Undefeated', 'Perfect year', 'Champion'] });
+  const r = await syncAchievements(store, U, null), got = r.ach.map(a => a.id), own = store.users.get(U).owned;
+  ['perfect_nba', 'perfect_year', 'hard_title', 'win70', 'win78', 'sweep'].forEach(k => assert.ok(own.includes('ach_' + k), k));
+  assert.ok(got.includes('perfect_nba') && got.includes('perfect_year'));
+  assert.ok(store.users.get(U).owned.includes('title_820') && store.users.get(U).owned.includes('title_perfect'));
+  assert.ok(!got.includes('perfect_el'));
+});
+test('shop: earned titles and retired items are not for sale, level-locked items need the level, earned titles can be equipped', async () => {
+  const store = memStore(); store.users.set(U, { xp: 0, coins: 9000, equipped: {}, owned: ['title_champion'] });
+  await rejects(opShop(store, U, { op: 'buy', item: 'title_820' }), 403);
+  await rejects(opShop(store, U, { op: 'buy', item: 'title_unbeaten' }), 403);
+  await rejects(opShop(store, U, { op: 'buy', item: 'court_obsidian' }), 403);
+  await rejects(opShop(store, U, { op: 'equip', item: 'title_820' }), 403);
+  const r = await opShop(store, U, { op: 'equip', item: 'title_champion' }); assert.equal(r.prog.equipped.title, 'title_champion');
+  store.users.get(U).xp = 1e6;
+  const b = await opShop(store, U, { op: 'buy', item: 'court_obsidian' }); assert.ok(b.prog.owned.includes('court_obsidian'));
+  await rejects(opShop(store, U, { op: 'equip', item: 'ach_first_title' }), 400);
 });

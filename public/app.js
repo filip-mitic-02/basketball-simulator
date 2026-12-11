@@ -192,7 +192,7 @@
     return `<svg class="trophy" width="${size}" height="${size}" viewBox="0 0 48 48" aria-hidden="true">${shapes[kind] || shapes.cup}</svg>`;
   }
   async function shopOp(op, item) {
-    try { const r = await api('/api/shop', { method: 'POST', body: JSON.stringify({ op, item }) }); setProg(r.prog); }
+    try { const r = await api('/api/shop', { method: 'POST', body: JSON.stringify({ op, item }) }); setProg({ ...r.prog, ach: S.prog && S.prog.ach }); }
     catch (e) { /* not enough coins or already owned: the screen below shows the real state */ try { const me = await api('/api/me'); if (me.prog) setProg(me.prog); } catch (e2) { } }
     if (S.screen === 'profile') { const y = window.scrollY; render(); window.scrollTo(0, y); }
   }
@@ -268,7 +268,7 @@
         try { const r = await api('/api/auth/native', { method: 'POST', body: JSON.stringify({ device: devKey() }) }); devKey(r && r.device); me = await api('/api/me'); }
         catch (e) { if (e && e.status === 401) devKey(null); }
       }
-      if (me && me.user) { S.acct = { id: me.user.id, name: me.user.name }; if (me.prog) S.prog = me.prog; }
+      if (me && me.user) { S.acct = { id: me.user.id, name: me.user.name }; if (me.prog) { S.prog = me.prog; const an = me.prog.achNew; if (an && an.length) setTimeout(() => achToast(an), 2800); } }
       if (me && me.user && APP && !devKey()) api('/api/auth/native', { method: 'POST', body: JSON.stringify({ key: true }) }).then(r => devKey(r && r.device)).catch(() => { });
     } catch (e) { /* guest or no backend */ }
     applyCosmetics(); renderAcct();
@@ -301,7 +301,7 @@
       try {
         const r = await api('/api/runs', { method: 'POST', body });
         if (r.reward && S.prog) setProg({ ...S.prog, ...r.reward.state, coins: r.reward.coinsTotal });
-        loadProfile();
+        loadProfile(); refreshMe();
         return { state: 'saved', summary: r.summary, reward: r.reward };
       } catch (e) {
         const st = e && e.status;
@@ -332,7 +332,9 @@
       if (r && r.reward) {
         if (S.prog) setProg({ ...S.prog, ...r.reward.state, coins: r.reward.coinsTotal });
         toast(`Your last season was saved: +${r.reward.xp} XP, +${r.reward.coins} coins.`);
+        if (r.reward.ach && r.reward.ach.length) setTimeout(() => achToast(r.reward.ach), 4800);
       }
+      refreshMe();
       loadProfile(true);
     })().catch(() => { }).finally(() => { S.flushing = null; });
     return S.flushing;
@@ -381,6 +383,54 @@
     el.innerHTML = `<div class="tipk">Tip ${k + 1} of ${TIPS.length}</div><p>${esc(cur[3]())}</p><button class="btn pri" data-a="tipok">Got it</button>`;
     document.body.appendChild(el);
     const t = cur[2] && document.querySelector(cur[2]); if (t) t.classList.add('tipglow');
+  }
+  // Fresh profile (owned items, achievement progress) without blocking anything.
+  async function refreshMe() {
+    if (!S.acct) return;
+    try { const me = await api('/api/me'); if (me && me.user && me.prog && S.acct && me.user.id === S.acct.id) { setProg(me.prog); achToast(me.prog.achNew); if (S.screen === 'profile') { const y = window.scrollY; render(); window.scrollTo(0, y); } } } catch (e) { }
+  }
+  function achToast(list) {
+    if (!list || !list.length) return;
+    const c = list.reduce((a, x) => a + x.coins, 0);
+    toast(list.length === 1 ? `Achievement unlocked: ${list[0].name} (+${c} coins)` : `${list.length} achievements unlocked (+${c} coins)`);
+  }
+  // Light tap on the phone when a spin lands (Android app with the Haptics plugin; nothing anywhere else).
+  function tapFeel() {
+    try { const H = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.Haptics; if (H && H.impact) H.impact({ style: 'LIGHT' }); } catch (e) { }
+  }
+  // Title celebration: a short, light effect over the screen, in the style the player equipped.
+  function celebrate() {
+    try { if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return; } catch (e) { }
+    const it = eqItem(S.prog && S.prog.equipped, 'fx'), kind = it.css.kind, cols = it.css.colors;
+    const old = document.getElementById('celeb'); if (old) old.remove();
+    const cv = document.createElement('canvas'); cv.id = 'celeb'; cv.setAttribute('aria-hidden', 'true'); document.body.appendChild(cv);
+    const dpr = Math.min(2, window.devicePixelRatio || 1), W = innerWidth, H = innerHeight;
+    cv.width = W * dpr; cv.height = H * dpr; const g = cv.getContext && cv.getContext('2d'); if (!g) { cv.remove(); return; } g.scale(dpr, dpr);
+    const R = (a, b) => a + Math.random() * (b - a), col = () => cols[Math.floor(Math.random() * cols.length)];
+    let parts = [];
+    if (kind === 'fireworks') {
+      for (let b = 0; b < 5; b++) { const x = R(W * .2, W * .8), y = R(H * .15, H * .45), c = col(), t0 = b * 380;
+        for (let k = 0; k < 34; k++) { const a = k / 34 * Math.PI * 2, v = R(1.6, 3.4); parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, c, t0, life: 1300, r: R(1.6, 2.6), fw: 1 }); } }
+    } else {
+      const n = kind === 'streamers' ? 36 : 110;
+      for (let k = 0; k < n; k++) parts.push({ x: R(0, W), y: R(-H * .5, -10), vx: R(-.6, .6), vy: R(1.6, 3.4), c: col(), t0: R(0, 700), life: 3400, r: kind === 'streamers' ? R(3, 5) : R(4, 8), rot: R(0, 6.28), vr: R(-.15, .15), st: kind === 'streamers', ph: R(0, 6.28) });
+    }
+    const t0 = performance.now(), END = kind === 'fireworks' ? 3400 : 4200;
+    const frame = now => {
+      const t = now - t0; if (t > END || !cv.isConnected) { cv.remove(); return; }
+      g.clearRect(0, 0, W, H);
+      parts.forEach(p => {
+        const age = t - p.t0; if (age < 0 || age > p.life) return;
+        const f = age / 16.7, fade = Math.min(1, (p.life - age) / 600);
+        g.globalAlpha = fade; g.fillStyle = p.c; g.strokeStyle = p.c;
+        if (p.fw) { const dx = p.vx * f * (1 - age / p.life / 2), dy = p.vy * f * (1 - age / p.life / 2) + .0016 * age * age / 40; g.beginPath(); g.arc(p.x + dx, p.y + dy, p.r, 0, 6.28); g.fill(); return; }
+        const y = p.y + p.vy * f, x = p.x + p.vx * f + Math.sin(p.ph + age / 300) * (p.st ? 14 : 8);
+        if (p.st) { g.lineWidth = p.r; g.lineCap = 'round'; g.beginPath(); g.moveTo(x, y); for (let k = 1; k <= 6; k++) g.lineTo(x + Math.sin(p.ph + age / 260 + k * .7) * 9, y - k * 12); g.stroke(); return; }
+        g.save(); g.translate(x, y); g.rotate(p.rot + p.vr * f); g.fillRect(-p.r / 2, -p.r / 4, p.r, p.r / 2); g.restore();
+      });
+      g.globalAlpha = 1; requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
   }
   function toast(text) {
     let el = document.getElementById('toast');
@@ -597,7 +647,7 @@
       if (S.D !== D || D.phase !== 'spinning') return;
       n++; D.reel = S.pool[rnd(S.pool.length)]; updateReels();
       if (final && n >= 16) {
-        D.cur = final; D.reel = final; D.phase = 'choose'; D.landed = true; D.fx = true; render(); D.fx = false;
+        D.cur = final; D.reel = final; D.phase = 'choose'; D.landed = true; D.fx = true; render(); D.fx = false; tapFeel();
         setTimeout(() => { D.landed = false; const el = document.getElementById('reelbox'); if (el) el.classList.remove('land'); }, 900);
       } else setTimeout(tick, Math.min(60 + n * 8, 150));
     };
@@ -1443,6 +1493,7 @@
       const last = APP ? lastSeries(L) : null;
       const gate = last ? new Promise(res => { S.seriesGate = res; }) : Promise.resolve();
       if (last) setTimeout(() => { closeModal(); document.body.insertAdjacentHTML('beforeend', seriesCard(L, last.s, last.ri, last.kind, '', 'seriesok')); }, 0);
+      if (champ) gate.then(() => setTimeout(() => { try { celebrate(); } catch (e) { } }, 200));
       if (APP && S.acct) gate.then(() => xpOv(S.verdict ? verdictRw(S.verdict) : null, `<div class="xpc"><div class="xpk">${esc(S.teamName)}</div><div class="xprec led num">${r.w}&ndash;${r.l}</div><h2 class="xpres ${champ ? 'champ' : ''}">${esc(champ ? 'Champions' : res.replace('Eliminated: ', 'Eliminated in the '))}</h2><div class="xpk">${champ ? 'Playoff record ' + pw0 + '-' + pl0 : L.userInPlayoffs ? 'Playoff record ' + pw0 + '-' + pl0 : 'Finished ' + seedOf(L) + ' in the conference'}</div><button class="btn pri xpgo" data-a="xpnext">Continue</button></div>`));
       const runId = S.D && S.D.id;
       submitRun().then(v => {
@@ -1498,7 +1549,7 @@
     el.innerHTML = `<div class="xpc"><div class="xpk">Season rewards</div><div class="xpbig"><b class="led num" id="xpn">+0</b><span>XP</span></div>
       <div class="xpcoin">${COIN}<b class="num" id="xpcn">+0</b><span>coins</span></div>
       <div class="xplv"><div class="xpl"><span>Level</span><b class="led num" id="xplv">${a.level}</b></div><div class="xpbar"><i id="xpb" style="width:${a.max ? 100 : Math.round(100 * a.into / a.span)}%"></i></div><div class="xpt" id="xpt"></div></div>
-      <div class="xpparts">${rw.parts.map(p => `<span><em>${esc(p[0])}</em> +${p[1]}</span>`).join('')}</div>
+      <div class="xpparts">${rw.parts.map(p => `<span><em>${esc(p[0])}</em> +${p[1]}</span>`).join('')}</div>${achBlock(rw.ach, true)}
       <button class="btn pri xpgo" data-a="xpclose">Continue</button></div>`;
     const t0 = performance.now() + 500, D = 2400, up = rw.to > rw.from;
     let lastLv = a.level;
@@ -1508,7 +1559,7 @@
       const t = Math.min(1, Math.max(0, (now - t0) / D)), e = ease(t), x = Math.round(rw.xp * e);
       const st = PG.stateOf(a.xp + x);
       const q = id => document.getElementById(id);
-      q('xpn').textContent = '+' + x; q('xpcn').textContent = '+' + Math.round(rw.coins * e);
+      q('xpn').textContent = '+' + x; q('xpcn').textContent = '+' + Math.round((rw.coins + achCoins(rw)) * e);
       q('xplv').textContent = st.level; q('xpb').style.width = (st.max ? 100 : Math.round(100 * st.into / st.span)) + '%';
       q('xpt').textContent = st.max ? 'Max level' : st.into + ' / ' + st.span + ' XP to next level';
       if (st.level !== lastLv) { lastLv = st.level; q('xplv').classList.add('pop'); setTimeout(() => { const n = q('xplv'); n && n.classList.remove('pop'); }, 700); }
@@ -1516,14 +1567,19 @@
     };
     requestAnimationFrame(frame);
   }
+  const achCoins = rw => (rw.ach || []).reduce((a, x) => a + x.coins, 0);
+  function achBlock(list, late) {
+    if (!list || !list.length) return '';
+    return `<div class="xpach${late ? ' late' : ''}"><div class="xpk">${list.length === 1 ? 'Achievement unlocked' : list.length + ' achievements unlocked'}</div>${list.map(a => `<div class="xpa"><b>${esc(a.name)}</b><span>${COIN}+${a.coins}${a.title ? ` &middot; new title <em>${esc(a.title)}</em>` : ''}</span></div>`).join('')}</div>`;
+  }
   // XP and coins from the season the server verified; guests only see what they would have earned.
   function rewardHtml(rw, preview) {
     if (rw) {
       const up = rw.to > rw.from, st = rw.state;
-      return `<div class="rwh"><div class="rwt"><b>+${rw.xp} XP</b><span class="rwc">${COIN}+${rw.coins} coins</span>${up ? `<span class="rwup">Level ${rw.from} to ${rw.to}</span>` : ''}</div>
+      return `<div class="rwh"><div class="rwt"><b>+${rw.xp} XP</b><span class="rwc">${COIN}+${rw.coins + achCoins(rw)} coins</span>${up ? `<span class="rwup">Level ${rw.from} to ${rw.to}</span>` : ''}</div>
         <div class="lvbar big"><i style="width:${st.max ? 100 : Math.round(100 * st.into / st.span)}%"></i></div>
         <div class="rwl">Level ${st.level} &middot; ${st.max ? 'max level' : st.into + ' / ' + st.span + ' XP to next level'}</div>
-        <div class="rwp">${rw.parts.map(p => `<span><em>${esc(p[0])}</em> +${p[1]}</span>`).join('')}</div></div>`;
+        <div class="rwp">${rw.parts.map(p => `<span><em>${esc(p[0])}</em> +${p[1]}</span>`).join('')}</div>${achBlock(rw.ach)}</div>`;
     }
     if (preview && !S.acct) return `<div class="rwh"><div class="rwt"><b>${preview.xp} XP</b><span>this season</span></div><div class="rwl">Sign in with Google to keep XP, level up and unlock cosmetics.</div></div>`;
     return `<div class="rwh"><div class="rwl">Saving your result...</div></div>`;
@@ -1534,22 +1590,56 @@
     if (it.slot === 'court') return `<svg viewBox="0 0 100 56" aria-hidden="true"><rect width="100" height="56" rx="6" fill="${it.css.bg}"/><g fill="none" stroke="${it.css.line}" stroke-width="2"><rect x="3" y="3" width="94" height="50" rx="4"/><path d="M50 3v50"/><circle cx="50" cy="28" r="9"/><rect x="3" y="17" width="20" height="22"/><rect x="77" y="17" width="20" height="22"/></g></svg>`;
     if (it.slot === 'frame') return `<div class="fprev" style="border-color:${it.css.c || '#2c3a52'}"><span>Player</span></div>`;
     if (it.slot === 'title') return `<div class="tprev">${esc(it.text || 'No title')}</div>`;
+    if (it.slot === 'fx') {
+      const n = it.css.kind === 'streamers' ? 8 : 14, cs = it.css.colors;
+      return `<div class="cxprev ${it.css.kind}">${Array.from({ length: n }, (_, k) => {
+        const c = cs[k % cs.length], a = k / n * 6.283;
+        const pos = it.css.kind === 'fireworks' ? `left:${50 + Math.cos(a) * 22}%;top:${50 + Math.sin(a) * 34}%` : `left:${4 + (k * 37) % 92}%;top:${it.css.kind === 'streamers' ? 6 + (k * 23) % 30 : 8 + (k * 53) % 78}%;transform:rotate(${(k * 47) % 180}deg)`;
+        return `<i style="background:${c};${pos}"></i>`;
+      }).join('')}</div>`;
+    }
     return `<div class="nprev" style="${fxStyle(it.id)}">${esc((S.acct && S.acct.name) || 'Coach')}</div>`;
   }
+  function profTabs(p) {
+    const n = p ? PG.ACH.filter(a => (p.owned || []).includes(PG.achItem(a.id))).length : 0;
+    return `<div class="seg cp-tabs ptabs"><button class="${S.ptab === 'ach' ? '' : 'on'}" data-a="ptab" data-v="shop">Shop</button><button class="${S.ptab === 'ach' ? 'on' : ''}" data-a="ptab" data-v="ach">Achievements <span class="ptn">${n}/${PG.ACH.length}</span></button></div>`;
+  }
+  // All achievements by difficulty, with progress from the server's tally of verified seasons.
+  function achList(p) {
+    const st = p && p.ach, owned = new Set((p && p.owned) || []);
+    const row = a => {
+      const done = owned.has(PG.achItem(a.id)), pr = st ? a.prog(st) : null, t = a.title ? PG.byId[a.title].text : '';
+      const pct = done ? 100 : pr ? Math.min(100, Math.round(100 * pr.cur / pr.max)) : 0;
+      const ptxt = done ? 'Unlocked' : !pr ? '' : pr.pct ? pr.cur + '%' : pr.cur + ' / ' + pr.max;
+      return `<div class="achr${done ? ' done' : ''}"><div class="acht"><b>${esc(a.name)}</b>${done ? '<span class="achok" aria-label="Unlocked">&#10003;</span>' : ''}</div>
+        <div class="achd">${esc(a.desc)}</div>
+        <div class="achw">${COIN}+${a.coins}${t ? ` &middot; title <em>${esc(t)}</em>` : ''}</div>
+        ${pr || done ? `<div class="achp"><div class="lvbar"><i style="width:${pct}%"></i></div><span>${ptxt}</span></div>` : ''}</div>`;
+    };
+    return [1, 2, 3, 4].map(k => `<div class="panel achs" style="margin-top:16px"><div class="eyebrow">${PG.TIERS[k]}</div>${PG.ACH.filter(a => a.tier === k).map(row).join('')}</div>`).join('');
+  }
   SCREENS.profile = () => {
-    const p = S.prog; if (!S.acct || !p) return (APP ? '<div class="phead"><h2>Shop</h2></div>' : '') + '<div class="panel' + (APP ? ' shopgate' : '') + '"><p class="note">Sign in with Google to earn XP and unlock cosmetics.</p>' + (APP ? (window.Ads && Ads.native ? '<button class="btn pri" data-a="nativelogin">Sign in with Google</button>' : '<a class="btn pri" href="/api/auth/login">Sign in with Google</a>') : '<button class="btn" data-a="profback">Back</button>') + '</div>';
+    const p = S.prog; if (!S.acct || !p) {
+      const gate = '<div class="panel' + (APP ? ' shopgate' : '') + '"><p class="note">Sign in with Google to earn XP, achievements and cosmetics.</p>' + (APP ? (window.Ads && Ads.native ? '<button class="btn pri" data-a="nativelogin">Sign in with Google</button>' : '<a class="btn pri" href="/api/auth/login">Sign in with Google</a>') : '<button class="btn" data-a="profback">Back</button>') + '</div>';
+      return (APP ? '<div class="phead"><h2>Shop</h2></div>' : '') + profTabs(null) + gate + (S.ptab === 'ach' ? achList(null) : '');
+    }
     const eq = p.equipped || {}, pct = p.max ? 100 : Math.round(100 * p.into / p.span), title = titleOf(eqItem(eq, 'title').id);
     const own = it => it.price === 0 || p.owned.includes(it.id);
-    return `<div class="phead"><h2>${APP ? "Shop" : "Profile"}</h2><button class="btn pri" data-a="profback">Back</button></div>
+    const head = `<div class="phead"><h2>${APP ? "Shop" : "Profile"}</h2><button class="btn pri" data-a="profback">Back</button></div>
       <div class="panel prof"><div class="pn"><b style="${fxStyle(eqItem(eq, 'namefx').id)}">${esc(S.acct.name)}</b>${title ? `<span class="ptl">${esc(title)}</span>` : ''}</div>
         <div class="plv"><div class="pl1">Level <b>${p.level}</b></div><div class="pcoins">${COIN}<b>${p.coins}</b> coins</div></div>
         <div class="lvbar big"><i style="width:${pct}%"></i></div>
         <div class="rwl">${p.max ? 'Max level' : p.into + ' / ' + p.span + ' XP to level ' + (p.level + 1)} &middot; ${p.xp} XP total</div>
-        <p class="note">Finish seasons to earn XP and coins. Hard mode, titles and perfect seasons pay more. Cosmetics change how the game looks, never how it plays.</p><button class="btn sm" data-a="logout">Sign out</button></div>
-      ${PG.SLOTS.map(sl => `<div class="panel" style="margin-top:16px"><div class="eyebrow">${esc(sl.name)}<span class="eh">${esc(sl.hint)}</span></div><div class="shop">${PG.ITEMS.filter(i => i.slot === sl.id).map(it => {
-        const on = eqItem(eq, sl.id).id === it.id, has = own(it), can = p.coins >= it.price;
-        return `<div class="sitem ${on ? 'on' : ''}">${itemPreview(it)}<div class="sn">${esc(it.name)}</div><div class="sd">${esc(it.desc)}</div>
-          ${on ? '<button class="btn sm" disabled>Equipped</button>' : has ? `<button class="btn sm pri" data-a="shopequip" data-i="${it.id}">Equip</button>` : `<button class="btn sm ${can ? '' : 'poor'}" data-a="shopbuy" data-i="${it.id}" ${can ? '' : 'disabled'}>Buy &middot; ${it.price}</button>`}</div>`;
+        <p class="note">Finish seasons to earn XP and coins. Hard mode, titles and perfect seasons pay more. Cosmetics change how the game looks, never how it plays.</p><button class="btn sm" data-a="logout">Sign out</button></div>`;
+    if (S.ptab === 'ach') return head + profTabs(p) + achList(p);
+    return head + profTabs(p) + `
+      ${PG.SLOTS.map(sl => `<div class="panel" style="margin-top:16px"><div class="eyebrow">${esc(sl.name)}<span class="eh">${esc(sl.hint)}</span></div><div class="shop">${PG.ITEMS.filter(i => i.slot === sl.id && (!i.retired || own(i))).map(it => {
+        const on = eqItem(eq, sl.id).id === it.id, has = own(it), can = it.price != null && p.coins >= it.price, lock = !has && it.lv && p.level < it.lv;
+        const earn = it.price == null && PG.ACH_BY[it.ach];
+        const btn = on ? '<button class="btn sm" disabled>Equipped</button>' : has ? `<button class="btn sm pri" data-a="shopequip" data-i="${it.id}">Equip</button>`
+          : earn ? `<button class="btn sm" disabled>Achievement</button>` : lock ? `<button class="btn sm" disabled>Level ${it.lv}</button>`
+          : `<button class="btn sm ${can ? '' : 'poor'}" data-a="shopbuy" data-i="${it.id}" ${can ? '' : 'disabled'}>Buy &middot; ${it.price}</button>`;
+        return `<div class="sitem ${on ? 'on' : ''}${earn && !has ? ' earn' : ''}">${itemPreview(it)}<div class="sn">${esc(it.name)}</div><div class="sd">${esc(it.desc)}${lock ? ` <i>Unlocks at level ${it.lv}.</i>` : ''}</div>${btn}</div>`;
       }).join('')}</div></div>`).join('')}`;
   };
 
@@ -2342,6 +2432,7 @@
       if (storedUsable()) restoreRun();
     },
     profile() { if (S.screen === 'game') { locked(); return; } if (S.screen !== 'profile') S.back = S.screen; go('profile'); },
+    ptab(d) { S.ptab = d.v === 'ach' ? 'ach' : 'shop'; render(); window.scrollTo(0, 0); },
     profback() { go(S.back && S.back !== 'profile' ? S.back : 'menu'); },
     async shopbuy(d) { await shopOp('buy', d.i); },
     async shopequip(d) { await shopOp('equip', d.i); },
@@ -2845,5 +2936,5 @@
     if (APP) setInterval(tipTick, 400);
     setTimeout(() => { Object.values(COMPS).forEach(c => { if (!S.cache[c.id]) fetch(c.file).then(r => r.json()).then(D => { if (!S.cache[c.id]) S.cache[c.id] = Core.mkTeams(D); }).catch(() => { }); }); }, 2500);
   }).catch(loadFailed);
-  window.__S = S; window.__dp = dp; window.__xpov = xpOv; window.__render = render; window.__setProg = setProg;
+  window.__S = S; window.__dp = dp; window.__xpov = xpOv; window.__render = render; window.__setProg = setProg; window.__celebrate = celebrate;
 })();
