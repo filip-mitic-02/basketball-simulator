@@ -704,3 +704,19 @@ body.app .pgr b.num{font-variant-numeric:tabular-nums;text-align:right;min-width
 @keyframes achin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 /* title celebration canvas */
 #celeb{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:120}
+/* achievements: one difficulty at a time */
+.achtiers{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px}
+.achtier{display:grid;gap:2px;justify-items:center;padding:10px 4px;border-radius:12px;background:var(--panel2);border:1px solid var(--line2);color:var(--text);font:inherit;cursor:pointer}
+.achtier b{font-family:var(--display);font-size:15px;letter-spacing:.06em;text-transform:uppercase}
+.achtier span{font-size:12px;color:var(--mute)}
+.achtier.on{border-color:var(--amber);background:rgba(255,176,32,.12)}
+.achtier.on b{color:var(--amber)}
+.achtier.full span{color:var(--amber)}
+.achs{margin-top:12px}
+.achs .achr:first-child{border-top:0;padding-top:2px}
+.achr .acht .achw{margin-left:auto;font-size:14px}
+.achr .achtt{display:block;margin-top:2px;color:var(--amber);font-size:13px}
+.achr .achtt em{font-style:normal;color:var(--text)}
+/* shop / my items */
+.sitem .sn .sitag{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:6px;background:rgba(255,176,32,.15);color:var(--amber);font-size:11px;letter-spacing:.06em;vertical-align:middle}
+.shop .sempty{margin:4px 0;white-space:nowrap}

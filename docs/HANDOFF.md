@@ -33,7 +33,7 @@ ili EuroLeague), pa ih vodiš kroz celu sezonu i plejof, simulacijom ili treners
      u `app/android/app/build.gradle`. **Trenutno je 2, sledeći je 3.** Pre builda: `npx cap sync android`.
    - **Izmena šeme baze:** daj Filipu tačan SQL da ga pokrene u Neon SQL editoru, i dopiši ga u `schema.sql`.
 5. **Isporuka izmena:** pravi zip sa promenjenim fajlovima u istoj strukturi foldera (npr. `public/app.js`), nazvan
-   `updateNN.zip` (poslednji je **update81**, sledeći je **update82**). Filip ga raspakuje u koren projekta preko
+   `updateNN.zip` (poslednji je **update82**, sledeći je **update83**). Filip ga raspakuje u koren projekta preko
    postojećih fajlova i pushuje na GitHub, a Vercel sam deployuje. Šalji samo ono što si stvarno menjao.
 6. **Ništa da se ne pokvari:** pre isporuke pokreni `npm test` (61 testova, svi moraju da prođu) i proveri izmenu u
    headless Chrome-u na veličini telefona (odeljak 12). Reci iskreno šta nisi mogao da proveriš (prave reklame, pravi telefon).
@@ -238,7 +238,9 @@ bez SQL-a), a titula achievementa kao obična stavka. `store.grantAch` je jedna 
 samo za upravo dodato, pa je bezbedno zvati više puta. Poziva se posle svake verifikovane sezone (`opSubmit`, rezultat ide u
 `reward.ach` i prikazuje se u XP prozoru) i u `GET /api/me` (dostiže stare sezone; `prog.achNew` -> toast, `prog.ach` = brojevi za
 napredak). "Clean Sweep" (titula bez poraza u plejofu) se vidi samo iz tekuće sezone (ili iz "Perfect year"), jer `runs` ne čuva poraze u plejofu.
-Profil/Shop ekran ima tabove **Shop / Achievements** (`S.ptab`).
+Profil/Shop ekran ima tabove **Shop / My items / Achievements** (`S.ptab`): Shop prodaje samo ono što igrač nema (po ceni,
+najjeftinije prvo; `slotPanels`), My items ima sve što poseduje (podrazumevane, kupljene, zarađene sa oznakom Earned) za Equip,
+Achievements prikazuje jednu težinu (`S.atier`, dugmad Easy/Medium/Hard/Legendary sa brojem urađenih; nezavršeni prvi).
 
 **Share kartica (`shareCanvas`):** 1080x1920 (story format), dresovi startne petorke, klupa, poziv "Can you go 82-0?".
 U aplikaciji se za sada prikazuje preko celog ekrana za screenshot; pravi Android meni za deljenje traži nove pluginove
@@ -306,6 +308,7 @@ U aplikaciji se za sada prikazuje preko celog ekrana za screenshot; pravi Androi
     pick (prvi izbor), coach (prvi dan sezone). Nestaje kad igrač uradi radnju ili tapne Got it; `localStorage['ps_tips']`.
     Ko već ima XP ne vidi vodič (`{all:1}`), osim posle "Show tips again" (`{again:1}`).
     **Za snimanje klipova:** pre snimanja postaviti `localStorage.ps_tips = '{"all":1}'`.
+- update82: shop sortiran po ceni, novi tab My items (Shop prodaje samo ono što nemaš), achievementi po težini (jedna težina na ekranu).
 - update81: achievementi (21, sa novčićima i titulama koje se ne kupuju: Champion, Sweeper, 70-Win Club, Ring Collector, The Hard Way,
   Dynasty, Coaching Legend, 82-0, 38-0, Perfect), tab Achievements, prošireni shop (39 novih stavki: 29 u shopu, 11 traži nivo, i 10 titula iz achievementa), novi slot
   proslava titule, "Unbeaten" se više ne prodaje, lagana vibracija kad spin stane (`tapFeel`, radi tek sa `@capacitor/haptics` u buildu),

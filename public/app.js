@@ -192,7 +192,10 @@
     return `<svg class="trophy" width="${size}" height="${size}" viewBox="0 0 48 48" aria-hidden="true">${shapes[kind] || shapes.cup}</svg>`;
   }
   async function shopOp(op, item) {
-    try { const r = await api('/api/shop', { method: 'POST', body: JSON.stringify({ op, item }) }); setProg({ ...r.prog, ach: S.prog && S.prog.ach }); }
+    try {
+      const r = await api('/api/shop', { method: 'POST', body: JSON.stringify({ op, item }) }); setProg({ ...r.prog, ach: S.prog && S.prog.ach });
+      if (op === 'buy' && PG.byId[item]) toast(`${PG.byId[item].name} is yours. Equip it in My items.`);
+    }
     catch (e) { /* not enough coins or already owned: the screen below shows the real state */ try { const me = await api('/api/me'); if (me.prog) setProg(me.prog); } catch (e2) { } }
     if (S.screen === 'profile') { const y = window.scrollY; render(); window.scrollTo(0, y); }
   }
@@ -1600,23 +1603,46 @@
     }
     return `<div class="nprev" style="${fxStyle(it.id)}">${esc((S.acct && S.acct.name) || 'Coach')}</div>`;
   }
+  // Profile / Shop screen: three tabs. Shop sells only what the player does not own yet (cheapest first), My items holds
+  // everything owned (defaults, bought and earned) to equip, Achievements shows one difficulty at a time.
+  const owns = (p, it) => it.price === 0 || (!!p && (p.owned || []).includes(it.id));
+  const byPrice = (a, b) => (a.price == null ? 1e9 : a.price) - (b.price == null ? 1e9 : b.price) || (a.lv || 0) - (b.lv || 0);
   function profTabs(p) {
-    const n = p ? PG.ACH.filter(a => (p.owned || []).includes(PG.achItem(a.id))).length : 0;
-    return `<div class="seg cp-tabs ptabs"><button class="${S.ptab === 'ach' ? '' : 'on'}" data-a="ptab" data-v="shop">Shop</button><button class="${S.ptab === 'ach' ? 'on' : ''}" data-a="ptab" data-v="ach">Achievements <span class="ptn">${n}/${PG.ACH.length}</span></button></div>`;
+    const n = p ? PG.ACH.filter(a => (p.owned || []).includes(PG.achItem(a.id))).length : 0, t = S.ptab || 'shop';
+    const b = (k, label) => `<button class="${t === k ? 'on' : ''}" data-a="ptab" data-v="${k}">${label}</button>`;
+    return `<div class="seg cp-tabs ptabs">${b('shop', 'Shop')}${b('mine', 'My items')}${b('ach', `Achievements <span class="ptn">${n}/${PG.ACH.length}</span>`)}</div>`;
   }
-  // All achievements by difficulty, with progress from the server's tally of verified seasons.
+  // Difficulty chips, then only that difficulty's achievements.
   function achList(p) {
-    const st = p && p.ach, owned = new Set((p && p.owned) || []);
+    const st = p && p.ach, owned = new Set((p && p.owned) || []), done = a => owned.has(PG.achItem(a.id));
+    const tiers = [1, 2, 3, 4];
+    if (!S.atier) S.atier = tiers.find(k => PG.ACH.some(a => a.tier === k && !done(a))) || 1;
+    const k = S.atier, list = PG.ACH.filter(a => a.tier === k).sort((a, b) => (done(a) - done(b)) || a.coins - b.coins);
+    const chips = `<div class="achtiers">${tiers.map(t => { const all = PG.ACH.filter(a => a.tier === t), d = all.filter(done).length;
+      return `<button class="achtier${t === k ? ' on' : ''}${d === all.length ? ' full' : ''}" data-a="atier" data-v="${t}"><b>${PG.TIERS[t]}</b><span>${d}/${all.length}</span></button>`; }).join('')}</div>`;
     const row = a => {
-      const done = owned.has(PG.achItem(a.id)), pr = st ? a.prog(st) : null, t = a.title ? PG.byId[a.title].text : '';
-      const pct = done ? 100 : pr ? Math.min(100, Math.round(100 * pr.cur / pr.max)) : 0;
-      const ptxt = done ? 'Unlocked' : !pr ? '' : pr.pct ? pr.cur + '%' : pr.cur + ' / ' + pr.max;
-      return `<div class="achr${done ? ' done' : ''}"><div class="acht"><b>${esc(a.name)}</b>${done ? '<span class="achok" aria-label="Unlocked">&#10003;</span>' : ''}</div>
-        <div class="achd">${esc(a.desc)}</div>
-        <div class="achw">${COIN}+${a.coins}${t ? ` &middot; title <em>${esc(t)}</em>` : ''}</div>
-        ${pr || done ? `<div class="achp"><div class="lvbar"><i style="width:${pct}%"></i></div><span>${ptxt}</span></div>` : ''}</div>`;
+      const ok = done(a), pr = st ? a.prog(st) : null, t = a.title ? PG.byId[a.title].text : '';
+      const pct = ok ? 100 : pr ? Math.min(100, Math.round(100 * pr.cur / pr.max)) : 0;
+      const ptxt = ok ? 'Unlocked' : !pr ? '' : pr.pct ? pr.cur + '%' : pr.cur + ' / ' + pr.max;
+      return `<div class="achr${ok ? ' done' : ''}"><div class="acht"><b>${esc(a.name)}</b>${ok ? '<span class="achok" aria-label="Unlocked">&#10003;</span>' : ''}<span class="achw">${COIN}+${a.coins}</span></div>
+        <div class="achd">${esc(a.desc)}${t ? ` <span class="achtt">Title: <em>${esc(t)}</em></span>` : ''}</div>
+        ${pr || ok ? `<div class="achp"><div class="lvbar"><i style="width:${pct}%"></i></div><span>${ptxt}</span></div>` : ''}</div>`;
     };
-    return [1, 2, 3, 4].map(k => `<div class="panel achs" style="margin-top:16px"><div class="eyebrow">${PG.TIERS[k]}</div>${PG.ACH.filter(a => a.tier === k).map(row).join('')}</div>`).join('');
+    return chips + `<div class="panel achs">${list.map(row).join('')}</div>`;
+  }
+  function slotPanels(p, eq, mine) {
+    return PG.SLOTS.map(sl => {
+      const items = PG.ITEMS.filter(i => i.slot === sl.id && (mine ? owns(p, i) : !owns(p, i) && i.price != null && !i.retired)).sort(byPrice);
+      const body = items.length ? items.map(it => {
+        const on = eqItem(eq, sl.id).id === it.id, can = p.coins >= it.price, lock = !mine && it.lv && p.level < it.lv;
+        const btn = mine ? (on ? '<button class="btn sm" disabled>Equipped</button>' : `<button class="btn sm pri" data-a="shopequip" data-i="${it.id}">Equip</button>`)
+          : lock ? `<button class="btn sm" disabled>Level ${it.lv}</button>`
+          : `<button class="btn sm ${can ? '' : 'poor'}" data-a="shopbuy" data-i="${it.id}" ${can ? '' : 'disabled'}>Buy &middot; ${it.price}</button>`;
+        const tag = mine && it.price == null ? '<span class="sitag">Earned</span>' : '';
+        return `<div class="sitem ${on && mine ? 'on' : ''}">${itemPreview(it)}<div class="sn">${esc(it.name)}${tag}</div><div class="sd">${esc(it.desc)}${lock ? ` <i>Unlocks at level ${it.lv}.</i>` : ''}</div>${btn}</div>`;
+      }).join('') : `<p class="note sempty">${mine ? 'Nothing here yet.' : 'You own everything here.'}</p>`;
+      return `<div class="panel" style="margin-top:16px"><div class="eyebrow">${esc(sl.name)}<span class="eh">${esc(sl.hint)}</span></div><div class="shop">${body}</div></div>`;
+    }).join('');
   }
   SCREENS.profile = () => {
     const p = S.prog; if (!S.acct || !p) {
@@ -1624,7 +1650,6 @@
       return (APP ? '<div class="phead"><h2>Shop</h2></div>' : '') + profTabs(null) + gate + (S.ptab === 'ach' ? achList(null) : '');
     }
     const eq = p.equipped || {}, pct = p.max ? 100 : Math.round(100 * p.into / p.span), title = titleOf(eqItem(eq, 'title').id);
-    const own = it => it.price === 0 || p.owned.includes(it.id);
     const head = `<div class="phead"><h2>${APP ? "Shop" : "Profile"}</h2><button class="btn pri" data-a="profback">Back</button></div>
       <div class="panel prof"><div class="pn"><b style="${fxStyle(eqItem(eq, 'namefx').id)}">${esc(S.acct.name)}</b>${title ? `<span class="ptl">${esc(title)}</span>` : ''}</div>
         <div class="plv"><div class="pl1">Level <b>${p.level}</b></div><div class="pcoins">${COIN}<b>${p.coins}</b> coins</div></div>
@@ -1632,15 +1657,7 @@
         <div class="rwl">${p.max ? 'Max level' : p.into + ' / ' + p.span + ' XP to level ' + (p.level + 1)} &middot; ${p.xp} XP total</div>
         <p class="note">Finish seasons to earn XP and coins. Hard mode, titles and perfect seasons pay more. Cosmetics change how the game looks, never how it plays.</p><button class="btn sm" data-a="logout">Sign out</button></div>`;
     if (S.ptab === 'ach') return head + profTabs(p) + achList(p);
-    return head + profTabs(p) + `
-      ${PG.SLOTS.map(sl => `<div class="panel" style="margin-top:16px"><div class="eyebrow">${esc(sl.name)}<span class="eh">${esc(sl.hint)}</span></div><div class="shop">${PG.ITEMS.filter(i => i.slot === sl.id && (!i.retired || own(i))).map(it => {
-        const on = eqItem(eq, sl.id).id === it.id, has = own(it), can = it.price != null && p.coins >= it.price, lock = !has && it.lv && p.level < it.lv;
-        const earn = it.price == null && PG.ACH_BY[it.ach];
-        const btn = on ? '<button class="btn sm" disabled>Equipped</button>' : has ? `<button class="btn sm pri" data-a="shopequip" data-i="${it.id}">Equip</button>`
-          : earn ? `<button class="btn sm" disabled>Achievement</button>` : lock ? `<button class="btn sm" disabled>Level ${it.lv}</button>`
-          : `<button class="btn sm ${can ? '' : 'poor'}" data-a="shopbuy" data-i="${it.id}" ${can ? '' : 'disabled'}>Buy &middot; ${it.price}</button>`;
-        return `<div class="sitem ${on ? 'on' : ''}${earn && !has ? ' earn' : ''}">${itemPreview(it)}<div class="sn">${esc(it.name)}</div><div class="sd">${esc(it.desc)}${lock ? ` <i>Unlocks at level ${it.lv}.</i>` : ''}</div>${btn}</div>`;
-      }).join('')}</div></div>`).join('')}`;
+    return head + profTabs(p) + slotPanels(p, eq, S.ptab === 'mine');
   };
 
   // ---------- GAME ----------
@@ -2432,7 +2449,8 @@
       if (storedUsable()) restoreRun();
     },
     profile() { if (S.screen === 'game') { locked(); return; } if (S.screen !== 'profile') S.back = S.screen; go('profile'); },
-    ptab(d) { S.ptab = d.v === 'ach' ? 'ach' : 'shop'; render(); window.scrollTo(0, 0); },
+    ptab(d) { S.ptab = ['ach', 'mine'].includes(d.v) ? d.v : 'shop'; render(); window.scrollTo(0, 0); },
+    atier(d) { S.atier = Math.max(1, Math.min(4, +d.v || 1)); render(); },
     profback() { go(S.back && S.back !== 'profile' ? S.back : 'menu'); },
     async shopbuy(d) { await shopOp('buy', d.i); },
     async shopequip(d) { await shopOp('equip', d.i); },
