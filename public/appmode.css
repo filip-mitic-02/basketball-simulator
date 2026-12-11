@@ -720,3 +720,16 @@ body.app .pgr b.num{font-variant-numeric:tabular-nums;text-align:right;min-width
 /* shop / my items */
 .sitem .sn .sitag{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:6px;background:rgba(255,176,32,.15);color:var(--amber);font-size:11px;letter-spacing:.06em;vertical-align:middle}
 .shop .sempty{margin:4px 0;white-space:nowrap}
+/* shop: clearer Buy button and the purchase confirmation */
+.ptabs button{display:flex;align-items:center;justify-content:center;text-align:center;letter-spacing:.04em;padding-left:4px;padding-right:4px;min-width:0}
+.sitem .btn.buyb{width:100%;min-height:42px;font-size:16px;display:inline-flex;align-items:center;justify-content:center;gap:5px}
+.sitem .btn.buyb.pri{box-shadow:0 4px 14px rgba(255,107,44,.28)}
+.sitem .btn.buyb.poor{opacity:.55}
+.buyc{max-width:360px}
+.buyc .buyprev{width:150px;margin:6px auto 10px}
+.buyc .note{text-align:center;margin:0 0 10px}
+.buyc .buyline{display:flex;justify-content:space-between;align-items:center;padding:8px 2px;border-top:1px solid var(--line);font-size:15px}
+.buyc .buyline span{color:var(--mute)}
+.buyc .buyline b{display:inline-flex;align-items:center;gap:5px;font-size:17px}
+.buyc .ctrl{margin-top:14px}
+.sitem .btn .coin,.buyc .buyline .coin{width:16px;height:16px;flex:none}

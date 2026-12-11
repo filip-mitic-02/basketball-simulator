@@ -1608,9 +1608,9 @@
   const owns = (p, it) => it.price === 0 || (!!p && (p.owned || []).includes(it.id));
   const byPrice = (a, b) => (a.price == null ? 1e9 : a.price) - (b.price == null ? 1e9 : b.price) || (a.lv || 0) - (b.lv || 0);
   function profTabs(p) {
-    const n = p ? PG.ACH.filter(a => (p.owned || []).includes(PG.achItem(a.id))).length : 0, t = S.ptab || 'shop';
+    const t = S.ptab || 'shop';
     const b = (k, label) => `<button class="${t === k ? 'on' : ''}" data-a="ptab" data-v="${k}">${label}</button>`;
-    return `<div class="seg cp-tabs ptabs">${b('shop', 'Shop')}${b('mine', 'My items')}${b('ach', `Achievements <span class="ptn">${n}/${PG.ACH.length}</span>`)}</div>`;
+    return `<div class="seg cp-tabs ptabs">${b('shop', 'Shop')}${b('mine', 'My items')}${b('ach', 'Achievements')}</div>`;
   }
   // Difficulty chips, then only that difficulty's achievements.
   function achList(p) {
@@ -1632,12 +1632,14 @@
   }
   function slotPanels(p, eq, mine) {
     return PG.SLOTS.map(sl => {
+      const cur = eqItem(eq, sl.id).id;
       const items = PG.ITEMS.filter(i => i.slot === sl.id && (mine ? owns(p, i) : !owns(p, i) && i.price != null && !i.retired)).sort(byPrice);
+      if (mine) items.sort((a, b) => (b.id === cur) - (a.id === cur));         // what is equipped comes first
       const body = items.length ? items.map(it => {
         const on = eqItem(eq, sl.id).id === it.id, can = p.coins >= it.price, lock = !mine && it.lv && p.level < it.lv;
         const btn = mine ? (on ? '<button class="btn sm" disabled>Equipped</button>' : `<button class="btn sm pri" data-a="shopequip" data-i="${it.id}">Equip</button>`)
           : lock ? `<button class="btn sm" disabled>Level ${it.lv}</button>`
-          : `<button class="btn sm ${can ? '' : 'poor'}" data-a="shopbuy" data-i="${it.id}" ${can ? '' : 'disabled'}>Buy &middot; ${it.price}</button>`;
+          : `<button class="btn sm buyb ${can ? 'pri' : 'poor'}" data-a="shopbuy" data-i="${it.id}" ${can ? '' : 'disabled'}>${can ? 'Buy' : 'Need'} ${COIN}${it.price}</button>`;
         const tag = mine && it.price == null ? '<span class="sitag">Earned</span>' : '';
         return `<div class="sitem ${on && mine ? 'on' : ''}">${itemPreview(it)}<div class="sn">${esc(it.name)}${tag}</div><div class="sd">${esc(it.desc)}${lock ? ` <i>Unlocks at level ${it.lv}.</i>` : ''}</div>${btn}</div>`;
       }).join('') : `<p class="note sempty">${mine ? 'Nothing here yet.' : 'You own everything here.'}</p>`;
@@ -2452,7 +2454,15 @@
     ptab(d) { S.ptab = ['ach', 'mine'].includes(d.v) ? d.v : 'shop'; render(); window.scrollTo(0, 0); },
     atier(d) { S.atier = Math.max(1, Math.min(4, +d.v || 1)); render(); },
     profback() { go(S.back && S.back !== 'profile' ? S.back : 'menu'); },
-    async shopbuy(d) { await shopOp('buy', d.i); },
+    shopbuy(d) {
+      const it = PG.byId[d.i], p = S.prog; if (!it || !p || it.price == null) return;
+      closeModal();
+      document.body.insertAdjacentHTML('beforeend', `<div class="modal"><div class="box buyc"><h2>Buy ${esc(it.name)}?</h2>
+        <div class="buyprev">${itemPreview(it)}</div><p class="note">${esc(it.desc)}</p>
+        <div class="buyline"><span>Price</span><b>${COIN}${it.price}</b></div><div class="buyline"><span>Coins after</span><b>${COIN}${p.coins - it.price}</b></div>
+        <div class="ctrl"><button class="btn" data-a="closemodal">Cancel</button><button class="btn pri" data-a="shopbuyok" data-i="${it.id}">Buy</button></div></div></div>`);
+    },
+    async shopbuyok(d) { closeModal(); await shopOp('buy', d.i); },
     async shopequip(d) { await shopOp('equip', d.i); },
     // Android app: Google gives the app an ID token natively (the web redirect flow is not allowed inside a WebView); the server verifies it.
     async nativelogin() {
