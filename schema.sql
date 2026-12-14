@@ -87,3 +87,7 @@ alter table drafts drop constraint if exists drafts_bonus_check;
 alter table drafts add constraint drafts_bonus_check check (bonus between 0 and 2);
 alter table drafts drop constraint if exists drafts_skips_check;
 alter table drafts add constraint drafts_skips_check check (skips between 0 and 3);
+
+-- update84: paged leaderboard and My seasons
+create index if not exists runs_board on runs (comp, user_id, score desc) where verified;
+create index if not exists runs_user_comp on runs (user_id, comp, created_at desc);

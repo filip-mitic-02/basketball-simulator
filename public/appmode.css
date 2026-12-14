@@ -733,3 +733,17 @@ body.app .pgr b.num{font-variant-numeric:tabular-nums;text-align:right;min-width
 .buyc .buyline b{display:inline-flex;align-items:center;gap:5px;font-size:17px}
 .buyc .ctrl{margin-top:14px}
 .sitem .btn .coin,.buyc .buyline .coin{width:16px;height:16px;flex:none}
+/* ranks: summary line, Show more, own row and the pinned own row */
+.lsum{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline;color:var(--mute);font-size:14px;margin:4px 2px 10px}
+.lsum b{color:var(--text);font-size:16px}
+.msort{margin:0 0 10px}
+.lmore{display:block;width:100%;min-height:48px;margin:12px 0 4px;font-size:16px}
+.lrow.me{background:rgba(255,176,32,.12);border-color:rgba(255,176,32,.6)}
+.lrow.me .ln{color:var(--amber)}
+.llist.pinned{padding-bottom:84px}
+.lpin{position:fixed;left:12px;right:12px;bottom:16px;z-index:40;max-width:620px;margin:0 auto;padding:0;border:0;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}
+body.app .lpin{bottom:calc(78px + env(safe-area-inset-bottom,0px))}
+.lpin .lrow{margin:0;box-shadow:0 -6px 22px rgba(0,0,0,.55);background:#1b2234}
+.lpin .lrow.me{background:linear-gradient(180deg,#2a2614,#1f1d12)}
+.lrow.me{border-radius:10px;padding-left:8px;padding-right:8px;border:1px solid rgba(255,176,32,.6)}
+.lpin .lrow{border-radius:12px;padding:10px 12px;border:1px solid rgba(255,176,32,.7)}

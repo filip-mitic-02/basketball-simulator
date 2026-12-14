@@ -11,6 +11,25 @@ export default async function handler(req, res) {
     const id = await currentUserId(req);
     if (!id) return send(res, 401, { error: 'auth' });
     if (req.method === 'GET') {
+      const q = new URL(req.url, 'http://x').searchParams;
+      // Paged list for My seasons: ?comp=nba&sort=recent|best&offset=0 (15 at a time), with totals on the first page.
+      if (q.get('comp')) {
+        const comp = q.get('comp') === 'el' ? 'el' : 'nba', best = q.get('sort') === 'best', PAGE = 15;
+        const off = Math.max(0, Math.min(1e6, parseInt(q.get('offset'), 10) || 0));
+        const rows = best
+          ? await sql()`select created_at, comp, wins, losses, result, hard, era_label, score, champion, verified from runs
+              where user_id = ${id} and comp = ${comp} order by score desc, created_at desc offset ${off} limit ${PAGE}`
+          : await sql()`select created_at, comp, wins, losses, result, hard, era_label, score, champion, verified from runs
+              where user_id = ${id} and comp = ${comp} order by created_at desc offset ${off} limit ${PAGE}`;
+        let stats = null;
+        if (!off) {
+          const t = await sql()`select count(*)::int as n, count(*) filter (where champion)::int as titles,
+              (select wins || '-' || losses from runs where user_id = ${id} and comp = ${comp} order by wins desc, score desc limit 1) as best
+            from runs where user_id = ${id} and comp = ${comp}`;
+          stats = { seasons: t[0].n, titles: t[0].titles, best: t[0].best };
+        }
+        return send(res, 200, { runs: rows.map(shape), offset: off, page: PAGE, stats });
+      }
       const rows = await sql()`select created_at, comp, wins, losses, result, hard, era_label, score, champion, verified
         from runs where user_id = ${id} order by created_at desc limit 60`;
       return send(res, 200, { runs: rows.map(shape) });

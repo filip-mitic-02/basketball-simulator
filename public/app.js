@@ -271,7 +271,7 @@
         try { const r = await api('/api/auth/native', { method: 'POST', body: JSON.stringify({ device: devKey() }) }); devKey(r && r.device); me = await api('/api/me'); }
         catch (e) { if (e && e.status === 401) devKey(null); }
       }
-      if (me && me.user) { S.acct = { id: me.user.id, name: me.user.name }; if (me.prog) { S.prog = me.prog; const an = me.prog.achNew; if (an && an.length) setTimeout(() => achToast(an), 2800); } }
+      if (me && me.user) { S.acct = { id: me.user.id, name: me.user.name }; ranksReset(); if (me.prog) { S.prog = me.prog; const an = me.prog.achNew; if (an && an.length) setTimeout(() => achToast(an), 2800); } }
       if (me && me.user && APP && !devKey()) api('/api/auth/native', { method: 'POST', body: JSON.stringify({ key: true }) }).then(r => devKey(r && r.device)).catch(() => { });
     } catch (e) { /* guest or no backend */ }
     applyCosmetics(); renderAcct();
@@ -304,7 +304,7 @@
       try {
         const r = await api('/api/runs', { method: 'POST', body });
         if (r.reward && S.prog) setProg({ ...S.prog, ...r.reward.state, coins: r.reward.coinsTotal });
-        loadProfile(); refreshMe();
+        loadProfile(); refreshMe(); ranksReset();
         return { state: 'saved', summary: r.summary, reward: r.reward };
       } catch (e) {
         const st = e && e.status;
@@ -337,7 +337,7 @@
         toast(`Your last season was saved: +${r.reward.xp} XP, +${r.reward.coins} coins.`);
         if (r.reward.ach && r.reward.ach.length) setTimeout(() => achToast(r.reward.ach), 4800);
       }
-      refreshMe();
+      refreshMe(); ranksReset();
       loadProfile(true);
     })().catch(() => { }).finally(() => { S.flushing = null; });
     return S.flushing;
@@ -1012,22 +1012,85 @@
       <button class="btn pri go${S.starting ? ' busy' : ''}" data-a="start" id="startbtn" ${S.pool.length < MIN_POOL ? 'disabled' : ''}>Start draft${S.starting ? '<i class="bspin" aria-hidden="true"></i>' : ''}</button><p class="note" id="startErr" role="alert"></p>
     </div>`;
   }
-  const rkRow = (n, who, sub, rec, sc) => `<div class="lrow ${n === '' ? 'nn' : ''}">${n === '' ? '' : `<span class="ln num">${n}</span>`}<span class="lw">${who}<small>${sub}</small></span><span class="lr num">${rec}</span><span class="ls num">${sc}</span></div>`;
+  const rkRow = (n, who, sub, rec, sc, cls) => `<div class="lrow ${n === '' ? 'nn' : ''} ${cls || ''}">${n === '' ? '' : `<span class="ln num">${n}</span>`}<span class="lw">${who}<small>${sub}</small></span><span class="lr num">${rec}</span><span class="ls num">${sc}</span></div>`;
+  // ---------- Ranks: the board and My seasons load page by page ----------
+  // Board: 25 coaches per page (each with their best verified season), "Show more" to the end, and the signed-in coach's own
+  // row pinned at the bottom whenever it is not on screen (tap it to jump there). My seasons: 15 per page, Recent or Best.
+  const lbOf = () => (S.lbs = S.lbs || {})[S.comp] || (S.lbs[S.comp] = { rows: [], start: 0, total: null, me: null, busy: false, err: false });
+  const myKey = () => S.comp + '|' + (S.msort === 'best' ? 'best' : 'recent');
+  const myOf = () => (S.mys = S.mys || {})[myKey()] || (S.mys[myKey()] = { rows: [], done: false, stats: null, busy: false, err: false });
+  function ranksReset() { S.lbs = {}; S.mys = {}; }
+  const lbFetch = (comp, offset) => api('/api/leaderboard?comp=' + comp + '&offset=' + offset);
+  async function lbLoad(how) {
+    const lb = lbOf(), comp = S.comp; if (lb.busy) return; lb.busy = true; lb.err = false; if (S.screen === 'ranks') render();
+    try {
+      if (how === 'first') {
+        const [r, m] = await Promise.all([lbFetch(comp, 0), S.acct ? api('/api/leaderboard?comp=' + comp + '&me=1').catch(() => null) : null]);
+        lb.rows = r.board || []; lb.start = 0; lb.total = r.total; lb.me = m && m.me; lb.loaded = true;
+      } else if (how === 'more') {
+        const r = await lbFetch(comp, lb.start + lb.rows.length);
+        const last = lb.rows.length ? lb.rows[lb.rows.length - 1].rank : 0;
+        lb.rows = lb.rows.concat((r.board || []).filter(x => x.rank > last)); lb.total = r.total;
+      } else if (how === 'prev') {
+        const from = Math.max(0, lb.start - 25), r = await lbFetch(comp, from);
+        lb.rows = (r.board || []).filter(x => x.rank <= lb.start).concat(lb.rows); lb.start = from; lb.total = r.total;
+      } else if (how === 'me' && lb.me) {
+        const from = Math.max(0, lb.me.rank - 4), r = await lbFetch(comp, from);
+        lb.rows = r.board || []; lb.start = from; lb.total = r.total; lb.jump = true;
+      }
+    } catch (e) { lb.err = true; }
+    lb.busy = false;
+    if (S.screen === 'ranks' && S.comp === comp) {
+      const y = window.scrollY; render();
+      if (lb.jump) { lb.jump = false; const el = document.querySelector('.llist .lrow.me'); if (el) el.scrollIntoView({ block: 'center' }); }
+      else if (how === 'more') window.scrollTo(0, y);
+    }
+  }
+  async function myLoad(more) {
+    const my = myOf(), key = myKey(), [comp, sort] = key.split('|'); if (my.busy || !S.acct) return;
+    my.busy = true; my.err = false; if (S.screen === 'ranks') render();
+    try {
+      const r = await api('/api/runs?comp=' + comp + '&sort=' + sort + '&offset=' + (more ? my.rows.length : 0));
+      const got = r.runs || [];
+      my.rows = more ? my.rows.concat(got) : got; if (r.stats) my.stats = r.stats; my.done = got.length < (r.page || 15); my.loaded = true;
+    } catch (e) { my.err = true; }
+    my.busy = false;
+    if (S.screen === 'ranks' && myKey() === key) { const y = window.scrollY; render(); window.scrollTo(0, y); }
+  }
+  const nfmt = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   SCREENS.ranks = () => {
     const mine = S.rk === 'mine';
-    let list;
+    let list, pin = '';
     if (mine) {
-      const rs = S.runs.filter(r => (r.comp || 'nba') === S.comp);
-      list = !S.acct ? '<p class="note">Sign in with Google to save your seasons and achievements.</p>' : !rs.length ? '<p class="note">No saved ' + CF().name + ' seasons yet.</p>'
-        : rs.slice(0, 30).map(r => rkRow('', esc(trRes(r.res)), (r.hard ? 'Hard' : 'Normal') + ' &middot; ' + esc(r.eraLabel || ''), r.w + '-' + r.l, r.score)).join('');
+      if (!S.acct) list = '<p class="note">Sign in with Google to save your seasons and achievements.</p>';
+      else {
+        const my = myOf(); if (!my.loaded && !my.busy && !my.err) setTimeout(() => myLoad(false), 0);
+        const st = my.stats, best = S.msort === 'best';
+        const head = st && st.seasons ? `<div class="lsum"><span><b>${nfmt(st.seasons)}</b> season${st.seasons === 1 ? '' : 's'}</span><span><b>${st.titles}</b> title${st.titles === 1 ? '' : 's'}</span>${st.best ? `<span>best <b>${esc(st.best)}</b></span>` : ''}</div>` : '';
+        const sortSeg = `<div class="seg msort"><button class="${best ? '' : 'on'}" data-a="msort" data-v="recent">Recent</button><button class="${best ? 'on' : ''}" data-a="msort" data-v="best">Best</button></div>`;
+        const rows = my.rows.map(r => rkRow('', esc(trRes(r.res)), (r.hard ? 'Hard' : 'Normal') + ' &middot; ' + esc(r.eraLabel || ''), r.w + '-' + r.l, r.score)).join('');
+        list = head + sortSeg + (!my.loaded ? `<p class="note">${my.err ? 'Could not load your seasons. <button class="btn sm" data-a="mymore">Try again</button>' : 'Loading...'}</p>`
+          : !my.rows.length ? '<p class="note">No saved ' + CF().name + ' seasons yet.</p>'
+          : rows + (my.err ? '<p class="note">Could not load more.</p>' : '') + (!my.done ? `<button class="btn lmore" data-a="mymore" ${my.busy ? 'disabled' : ''}>${my.busy ? 'Loading...' : 'Show more'}</button>` : ''));
+      }
     } else {
-      list = !S.board.length ? '<p class="note">No entries yet. Finish a season to get on the board.</p>'
-        : S.board.map((b, i) => rkRow(i + 1, `<span style="${fxStyle(b.fx)}">${esc(b.name)}</span>${titleOf(b.title) ? `<span class="lttl">${esc(titleOf(b.title))}</span>` : ''}`, esc(trRes(b.res)) + (b.hard ? ' &middot; Hard' : ''), b.w + '-' + b.l, b.score)).join('');
+      const lb = lbOf(); if (!lb.loaded && !lb.busy && !lb.err) setTimeout(() => lbLoad('first'), 0);
+      const meRank = lb.me ? lb.me.rank : 0, end = lb.start + lb.rows.length;
+      const who = b => `<span style="${fxStyle(b.fx)}">${esc(b.name)}</span>${titleOf(b.title) ? `<span class="lttl">${esc(titleOf(b.title))}</span>` : ''}`;
+      const sub = b => esc(trRes(b.res)) + (b.hard ? ' &middot; Hard' : '');
+      list = !lb.loaded ? `<p class="note">${lb.err ? 'Could not load the leaderboard. <button class="btn sm" data-a="lbfirst">Try again</button>' : 'Loading...'}</p>`
+        : !lb.rows.length && !lb.start ? '<p class="note">No entries yet. Finish a season to get on the board.</p>'
+        : `<div class="lsum"><span><b>${nfmt(lb.total || 0)}</b> coach${lb.total === 1 ? '' : 'es'}</span>${meRank ? `<span>you are <b>#${nfmt(meRank)}</b></span>` : ''}</div>`
+          + (lb.start > 0 ? `<button class="btn lmore" data-a="lbprev" ${lb.busy ? 'disabled' : ''}>Show higher ranks</button>` : '')
+          + lb.rows.map(b => rkRow(b.rank, who(b), sub(b), b.w + '-' + b.l, b.score, b.rank === meRank ? 'me' : '')).join('')
+          + (lb.err ? '<p class="note">Could not load more.</p>' : '')
+          + (lb.total != null && end < lb.total ? `<button class="btn lmore" data-a="lbmore" ${lb.busy ? 'disabled' : ''}>${lb.busy ? 'Loading...' : 'Show more'}</button>` : '');
+      if (lb.me && (meRank <= lb.start || meRank > end)) pin = `<button class="lpin" data-a="lbjump" aria-label="Jump to your place">${rkRow(meRank, who(lb.me), sub(lb.me), lb.me.w + '-' + lb.me.l, lb.me.score, 'me')}</button>`;
     }
     return `<div class="am">
       <div class="comps seg" id="comps">${Object.values(COMPS).map(c => `<button class="${S.comp === c.id ? 'on' : ''}" data-a="comp" data-v="${c.id}">${c.name}</button>`).join('')}</div>
       <div class="seg rk"><button class="${!mine ? 'on' : ''}" data-a="rk" data-v="board">Leaderboard</button><button class="${mine ? 'on' : ''}" data-a="rk" data-v="mine">My seasons</button></div>
-      <div class="llist">${list}</div></div>`;
+      <div class="llist${pin ? ' pinned' : ''}">${list}</div>${pin}</div>`;
   };
   function playerRow(p, i) {
     const D = S.D, t = D.cur, sel = D.sel === i;
@@ -2512,6 +2575,12 @@
     acctlogout() { S.sheet = null; refreshSheet(); ACTIONS.logout(); },
     acctdel() { S.sheet = null; refreshSheet(); ACTIONS.delacct(); },
     rk(d) { S.rk = d.v; render(); window.scrollTo(0, 0); },
+    lbfirst() { lbOf().err = false; lbLoad('first'); },
+    lbmore() { lbLoad('more'); },
+    lbprev() { lbLoad('prev'); },
+    lbjump() { lbLoad('me'); },
+    mymore() { const my = myOf(); my.err = false; myLoad(my.loaded); },
+    msort(d) { S.msort = d.v === 'best' ? 'best' : 'recent'; render(); },
     rules() {
       document.body.insertAdjacentHTML('beforeend', `<div class="modal"><div class="box"><h2>Rules</h2>
       <p><b>Draft.</b> Ten times, spin a random team and season from your chosen era and take one player from that roster. Every position (PG, SG, SF, PF, C) needs exactly two players. Versatile players can fill more than one position. You get 1 free re-spin, and up to 2 more by watching an ad. Hard mode hides stats and overalls, with one Scout to reveal a full roll.</p>
@@ -2667,7 +2736,7 @@
       try { await api('/api/me', { method: 'DELETE' }); } catch (e) { return; }
       devKey(null);
       if ((S.D && S.D.id && S.run) || (S.stored && S.stored.d.id)) { clearRun(); S.D = null; }
-      S.acct = null; S.prog = null; S.runs = []; applyCosmetics(); renderAcct(); render();
+      S.acct = null; S.prog = null; S.runs = []; ranksReset(); applyCosmetics(); renderAcct(); render();
     },
     stand(d) { S.standAll = d.v === '1'; render(); },
     tempo(d) { if (S.screen === 'game' && !canCoach()) return locked(); S.plan.tempo = d.v; refreshCoach(); },
