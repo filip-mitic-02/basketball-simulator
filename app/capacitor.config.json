@@ -4,6 +4,7 @@
   "webDir": "www",
   "server": {
     "url": "https://basketball-champion-simulator.vercel.app",
+    "errorPath": "error.html",
     "cleartext": false
   },
   "android": {
