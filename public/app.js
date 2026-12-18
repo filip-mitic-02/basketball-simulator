@@ -397,9 +397,17 @@
     const c = list.reduce((a, x) => a + x.coins, 0);
     toast(list.length === 1 ? `Achievement unlocked: ${list[0].name} (+${c} coins)` : `${list.length} achievements unlocked (+${c} coins)`);
   }
+  // Native plugins: the page comes from the website, so plugins are found by name (registerPlugin), and only when the installed
+  // app really has them (isPluginAvailable), so an older app build simply skips the feature.
+  function nativePlugin(name) {
+    const c = window.Capacitor;
+    if (!c || !c.isNativePlatform || !c.isNativePlatform() || !c.registerPlugin) return null;
+    if (c.isPluginAvailable && !c.isPluginAvailable(name)) return null;
+    try { return c.registerPlugin(name); } catch (e) { return null; }
+  }
   // Light tap on the phone when a spin lands (Android app with the Haptics plugin; nothing anywhere else).
   function tapFeel() {
-    try { const H = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.Haptics; if (H && H.impact) H.impact({ style: 'LIGHT' }); } catch (e) { }
+    try { const H = nativePlugin('Haptics'); if (H) H.impact({ style: 'LIGHT' }).catch(() => { }); } catch (e) { }
   }
   // Title celebration: a short, light effect over the screen, in the style the player equipped.
   function celebrate() {
@@ -455,7 +463,7 @@
         v: Core.VERSION, n: S.teams.length, comp: rc.comp, hard: rc.hard, from: rc.from, to: rc.to, name: S.teamName, acct: S.acct ? S.acct.id : null,
         stage: S.run, revealed: !!S.revealed, seed: S.seed == null ? null : S.seed, plan: S.plan ? Core.planOf(S.plan) : null,
         d: { id: D.id || null, round: D.round, skips: D.skips, bonus: D.bonus || 0, scouts: D.scouts || 0, scoutedId: D.scoutedId || null, dirty: !!D.dirty,
-          phase: D.phase, cur: D.cur ? D.cur.id : null, pend: D.pend || null, slot: D.slot ? D.slot.slice() : null, arranged: !!D.arranged, refs: (D.refs || []).slice(), el: D.picks.map(p => p._el ? p._el.slice() : null) },
+          phase: D.ghost ? 'choose' : D.phase, cur: D.cur ? D.cur.id : null, pend: D.pend || null, slot: D.ghost ? D.ghost.slot.slice() : D.slot ? D.slot.slice() : null, arranged: !!D.arranged, refs: (D.refs || []).slice(), el: (D.ghost ? D.picks.slice(0, -1) : D.picks).map(p => p._el ? p._el.slice() : null) },
         log: SE ? SE.log : null, live: SE && SE.cur ? [SE.cur.playoff ? 'lp' : 'lg', SE.cur.ops] : null,
         done: !!(SE && ['eliminated', 'champion', 'done'].includes(SE.L.phase))
       };
@@ -641,7 +649,7 @@
   // pre: the bonus re-spin being claimed (after a rewarded ad); the reel starts now and the respin waits for it.
   async function doSpin(isRespin, pre) {
     const D = S.D;
-    if (D.phase === 'spinning' || D.round >= 10) return;
+    if (D.phase === 'spinning' || D.round >= 10 || D.ghost) return;
     if (isRespin && !pre && D.skips <= 0) return;
     D.phase = 'spinning'; D.sel = null; D.err = null; D.placing = false; D.layerMin = false; D.reel = null; render();
     let final = null, n = 0;
@@ -1485,6 +1493,7 @@
   // One place decides what Back does. It returns false only when there is nothing left to close (the main menu), and then the native listener exits the app.
   function handleBack() {
     if (document.querySelector('.modal')) { if (S.screen !== 'game') closeModal(); return true; }
+    if (document.getElementById('xpov')) { ACTIONS.xpclose(); return true; }     // season rewards overlay: Back closes it like Continue
     if (S.sheet) { S.sheet = null; refreshSheet(); renderTabs(); return true; }
     if (S.screen === 'game') { locked(); return true; }
     if (['draft', 'prep', 'coach', 'hub', 'trade', 'po'].includes(S.screen)) { askLeave(); return true; }
@@ -1558,6 +1567,8 @@
       // App: the series that ended the season comes first; the XP and coin reveal waits until it is closed.
       const last = APP ? lastSeries(L) : null;
       const gate = last ? new Promise(res => { S.seriesGate = res; }) : Promise.resolve();
+      if (window.Ads && Ads.warm) Ads.warm();
+      S.xpClosed = false;
       if (last) setTimeout(() => { closeModal(); document.body.insertAdjacentHTML('beforeend', seriesCard(L, last.s, last.ri, last.kind, '', 'seriesok')); }, 0);
       if (champ) gate.then(() => setTimeout(() => { try { celebrate(); } catch (e) { } }, 200));
       if (APP && S.acct) gate.then(() => xpOv(S.verdict ? verdictRw(S.verdict) : null, `<div class="xpc"><div class="xpk">${esc(S.teamName)}</div><div class="xprec led num">${r.w}&ndash;${r.l}</div><h2 class="xpres ${champ ? 'champ' : ''}">${esc(champ ? 'Champions' : res.replace('Eliminated: ', 'Eliminated in the '))}</h2><div class="xpk">${champ ? 'Playoff record ' + pw0 + '-' + pl0 : L.userInPlayoffs ? 'Playoff record ' + pw0 + '-' + pl0 : 'Finished ' + seedOf(L) + ' in the conference'}</div><button class="btn pri xpgo" data-a="xpnext">Continue</button></div>`));
@@ -1568,7 +1579,8 @@
         else if (endRun && !S.run) { if (runId) dropDone(runId); else clearRun(); }
         if (APP && S.acct) gate.then(() => xpOv(verdictRw(v)));
         showVerdict(v);
-        if (v.state === 'saved' || v.state === 'guest') { if (APP && v.reward) S.pendingAd = true; else setTimeout(() => window.Ads && Ads.interstitial(), 1200); }
+        // In the app the ad waits until the rewards overlay is closed; if it was closed before the server answered, it comes now.
+        if (v.state === 'saved' || v.state === 'guest') { if (APP && v.reward && !S.xpClosed) S.pendingAd = true; else setTimeout(() => window.Ads && Ads.interstitial(), 1200); }
       });
     }
     const margin = (r.pf - r.pa) / G, pw = (L.poGames || []).filter(g => g.win).length, pl = (L.poGames || []).filter(g => !g.win).length;
@@ -1599,7 +1611,7 @@
   };
 
   // Android app: full-screen XP and coin reveal right after the season is saved; the result screen is behind it.
-  function xpDone() { window.scrollTo(0, 0); if (S.pendingAd) { S.pendingAd = false; setTimeout(() => window.Ads && Ads.interstitial(), 600); } }
+  function xpDone() { window.scrollTo(0, 0); S.xpClosed = true; if (S.pendingAd) { S.pendingAd = false; setTimeout(() => window.Ads && Ads.interstitial(), 600); } }
   function xpOv(rw, splash) {
     const X = S.xp || (S.xp = { stage: 1, rw: null });
     let el = document.getElementById('xpov');
@@ -2715,8 +2727,16 @@
       let seed = null;
       if (D.id) {
         D.busy = true; D.pend = { i, pos }; persist();
-        try { const r = await api('/api/draft', { method: 'POST', body: JSON.stringify({ op: 'pick', id: D.id, i, pos, ...(D.dirty ? { arr: E.assign(D.picks) } : {}) }) }); if (r.done) seed = r.seed; }
-        catch (e) { D.pend = null; return draftError(e); }
+        const body = JSON.stringify({ op: 'pick', id: D.id, i, pos, ...(D.dirty ? { arr: E.assign(D.picks) } : {}) });
+        // The player goes onto the court right away while the server confirms the pick (a "ghost" that the saved snapshot
+        // ignores); the real pick below replaces it with exactly the same placement.
+        const keep = D.slot ? D.slot.slice() : [], want0 = D.selPos ? (D.selSlot || 0) : 9;
+        D.ghost = { slot: keep }; normSlots(D); D.picks.push(np); D.slot.push(want0); normSlots(D);
+        D.sel = null; D.placing = false; D.layerMin = false; D.phase = 'idle'; render();
+        const undo = () => { D.picks.pop(); D.slot = keep; D.ghost = null; D.phase = 'choose'; D.sel = i; };
+        try { const r = await api('/api/draft', { method: 'POST', body }); if (r.done) seed = r.seed; }
+        catch (e) { undo(); D.pend = null; return draftError(e); }
+        D.picks.pop(); D.slot = keep; D.ghost = null;
         D.busy = false; D.pend = null;
       }
       (D.refs || (D.refs = [])).push([D.cur.id, i]);
@@ -2864,8 +2884,8 @@
       const f = t => { const el = document.getElementById('saveInfo'); if (el) el.textContent = t; };
       try {
         const cv = await shareCanvas(), blob = await new Promise(res => cv.toBlob(res, 'image/png')), file = new File([blob], 'perfect-season.png', { type: 'image/png' });
-        const PL = window.Capacitor && window.Capacitor.Plugins;
-        if (APP && PL && PL.Share && PL.Filesystem) {
+        const PL = { Share: nativePlugin('Share'), Filesystem: nativePlugin('Filesystem') };
+        if (APP && PL.Share && PL.Filesystem) {
           // native share sheet (needs the Share and Filesystem plugins from the next app build)
           const b64 = await new Promise(res => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.readAsDataURL(blob); });
           await PL.Filesystem.writeFile({ path: 'perfect-season.png', data: b64, directory: 'CACHE' });

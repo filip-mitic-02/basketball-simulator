@@ -37,24 +37,43 @@
   }
 
   // Ads are loaded in the background, so tapping "watch an ad" shows it at once instead of after a few seconds of loading.
-  let rReady = false, rLoad = null, iReady = false, iLoad = null;
-  const preloadR = () => rLoad || (rReady ? null : (rLoad = (async () => { try { await init(); await AM.prepareRewardVideoAd({ adId: IDS.rewarded }); rReady = true; } catch (e) { } rLoad = null; })()));
-  const preloadI = () => iLoad || (iReady ? null : (iLoad = (async () => { try { await init(); await AM.prepareInterstitial({ adId: IDS.interstitial }); iReady = true; } catch (e) { } iLoad = null; })()));
+  // A loaded ad goes stale after about an hour (AdMob then refuses to show it), so one older than 50 minutes is loaded again.
+  // A failed load is retried in the background a few times, so the next ad is usually ready when the player asks for it.
+  const STALE = 50 * 60 * 1000;
+  let rReady = false, rLoad = null, rAt = 0, rTry = 0, iReady = false, iLoad = null, iAt = 0, iTry = 0;
+  const fresh = () => { if (rReady && Date.now() - rAt > STALE) rReady = false; if (iReady && Date.now() - iAt > STALE) iReady = false; };
+  const preloadR = () => { fresh(); return rLoad || (rReady ? null : (rLoad = (async () => {
+    try { await init(); await AM.prepareRewardVideoAd({ adId: IDS.rewarded }); rReady = true; rAt = Date.now(); rTry = 0; }
+    catch (e) { if (++rTry <= 5) setTimeout(preloadR, 30000 * rTry); }
+    rLoad = null; })())); };
+  const preloadI = () => { fresh(); return iLoad || (iReady ? null : (iLoad = (async () => {
+    try { await init(); await AM.prepareInterstitial({ adId: IDS.interstitial }); iReady = true; iAt = Date.now(); iTry = 0; }
+    catch (e) { if (++iTry <= 5) setTimeout(preloadI, 30000 * iTry); }
+    iLoad = null; })())); };
   if (native) setTimeout(() => { preloadR(); preloadI(); }, 2500);
   function loadingBox(text) { const m = document.createElement('div'); m.className = 'modal'; m.innerHTML = '<div class="box" role="dialog" aria-modal="true"><h2>' + text + '</h2><div class="lvbar big adload"><i></i></div></div>'; document.body.appendChild(m); return m; }
 
   window.Ads = {
     native,
+    // Called when a season ends: gets a fresh interstitial loading while the player reads the result, so it is ready afterwards.
+    warm() { if (native) { preloadI(); preloadR(); } },
     // Resolves true only when the player earned the reward (watched the ad to the end).
     // onEarn (optional) runs the moment the reward is earned, while the ad may still be on screen, so the game can get ready.
     async rewarded(label, onEarn) {
       if (!native) { const ok = await sponsorBreak(label || 'Your bonus unlocks when this ends.', 5); if (ok && onEarn) onEarn(); return ok; }
       try {
         await init();
+        fresh();
         if (!rReady) {
+          // Not loaded yet: wait a little, with a way out. The player is never stuck behind a loading box.
           const box = loadingBox('Loading ad...');
-          const p = preloadR(); if (p) await Promise.race([p, new Promise(r => setTimeout(r, 20000))]);
+          let cancel; const cancelled = new Promise(r => { cancel = r; });
+          const bc = document.createElement('button'); bc.className = 'btn'; bc.textContent = 'Cancel'; bc.onclick = () => cancel('x');
+          const bx = box.querySelector('.box'); if (bx) { const c = document.createElement('div'); c.className = 'ctrl'; c.appendChild(bc); bx.appendChild(c); }
+          const p = preloadR() || Promise.resolve();
+          const why = await Promise.race([p.then(() => 'ok'), cancelled, new Promise(r => setTimeout(() => r('late'), 12000))]);
           box.remove();
+          if (why === 'x') return false;
           if (!rReady) { const b2 = loadingBox('No ad available right now. Try again in a moment.'); setTimeout(() => b2.remove(), 2200); return false; }
         }
         let earned = false, closedNow;
@@ -80,7 +99,7 @@
     // Shown at most once per finished season, never during play. Failure to show is silent.
     async interstitial() {
       if (!native) return;
-      try { await init(); if (!iReady) { const p = preloadI(); if (p) await Promise.race([p, new Promise(r => setTimeout(r, 8000))]); } if (!iReady) return; iReady = false; await AM.showInterstitial(); } catch (e) { } finally { preloadI(); }
+      try { await init(); fresh(); if (!iReady) { const p = preloadI(); if (p) await Promise.race([p, new Promise(r => setTimeout(r, 8000))]); } if (!iReady) return; iReady = false; await AM.showInterstitial(); } catch (e) { } finally { preloadI(); }
     }
   };
 })();

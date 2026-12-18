@@ -33,7 +33,7 @@ ili EuroLeague), pa ih vodiš kroz celu sezonu i plejof, simulacijom ili treners
      u `app/android/app/build.gradle`. **Trenutno je 2, sledeći je 3.** Pre builda: `npx cap sync android`.
    - **Izmena šeme baze:** daj Filipu tačan SQL da ga pokrene u Neon SQL editoru, i dopiši ga u `schema.sql`.
 5. **Isporuka izmena:** pravi zip sa promenjenim fajlovima u istoj strukturi foldera (npr. `public/app.js`), nazvan
-   `updateNN.zip` (poslednji je **update84**, sledeći je **update85**). Filip ga raspakuje u koren projekta preko
+   `updateNN.zip` (poslednji je **update85**, sledeći je **update86**). Filip ga raspakuje u koren projekta preko
    postojećih fajlova i pushuje na GitHub, a Vercel sam deployuje. Šalji samo ono što si stvarno menjao.
 6. **Ništa da se ne pokvari:** pre isporuke pokreni `npm test` (61 testova, svi moraju da prođu) i proveri izmenu u
    headless Chrome-u na veličini telefona (odeljak 12). Reci iskreno šta nisi mogao da proveriš (prave reklame, pravi telefon).
@@ -308,6 +308,14 @@ U aplikaciji se za sada prikazuje preko celog ekrana za screenshot; pravi Androi
     pick (prvi izbor), coach (prvi dan sezone). Nestaje kad igrač uradi radnju ili tapne Got it; `localStorage['ps_tips']`.
     Ko već ima XP ne vidi vodič (`{all:1}`), osim posle "Show tips again" (`{again:1}`).
     **Za snimanje klipova:** pre snimanja postaviti `localStorage.ps_tips = '{"all":1}'`.
+- update85: posle builda v3 (versionCode 3, 1.1, na Alpha 17.12; **sledeći build je versionCode 4**):
+  - Nativni pluginovi se traže preko `nativePlugin(name)` (`Capacitor.isPluginAvailable` + `registerPlugin`). `Capacitor.Plugins.X`
+    NE radi kad se stranica učitava sa sajta, zato vibracija i share nisu radili u v3.
+  - Draft: izabrani igrač se odmah vidi na terenu (`D.ghost`), server potvrđuje u pozadini; snapshot ga ignoriše, greška vraća stanje.
+  - Reklame: "Loading ad" ima Cancel i čeka najviše 12 s; neuspelo učitavanje se ponavlja (30 s, 60 s...); reklama starija od 50 min
+    se učitava ponovo; `Ads.warm()` na kraju sezone; interstitial se pokaže i kad je XP prozor zatvoren pre odgovora servera; Back zatvara XP prozor.
+  - Otvoreno za v4 (native): kratko se vidi Androidova bela stranica greške pre `error.html` kad nema interneta. Rešenje: u `MainActivity`
+    `WebViewListener` (onReceivedError -> alpha 0, onPageLoaded error.html -> alpha 1) i tamna pozadina WebView-a.
 - update84: rang lista i My seasons po stranicama. `GET /api/leaderboard?comp&offset` = 25 trenera (svako jednom, najbolja
   verifikovana sezona; redosled score pa user_id, `rank` u svakom redu, `total`), `?me=1` = mesto prijavljenog (privatno).
   `GET /api/runs?comp&sort=recent|best&offset` = 15 sezona, prva stranica nosi `stats` (sezone, titule, najbolji skor W-L);
