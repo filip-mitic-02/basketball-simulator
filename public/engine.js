@@ -40,17 +40,21 @@
   const TR = { ovrMin: 72, ovrMinD: 66, magnet: 3.6, maestroP: 0.012, maestroT: 0.10, eraserP: 0.016, eraserB: 0.35, lockT: 0.016, lockP: 0.005, sniper3: 0.04, sniper2: 0.008, zoneCut: 0.4, glass: 0.22, scorerP: 0.055, scorerLate: 0.06, scorerU: 0.5, scorerDbl: 0.030 };
   const traitCfg = { on: true };
   function traitOf(p) {
-    if (p._tr !== undefined) return p._tr;
+    // A trait belongs to the player, from his natural position (big = PF/C in the data), not from where he is placed in a drafted
+    // team: userTeam moves p.big with the slot, so it keeps his natural one in p._nb. The cache is keyed on that, so every simulation
+    // is the same no matter what was looked up before (the server's replay must match the phone).
+    const nb = p._nb !== undefined ? p._nb : !!p.big, rk = nb ? 1 : 0;
+    if (p._tr !== undefined && p._trk === rk) return p._tr;
     let best = null, bv = 0;
     // p.hon: awards the season earned (data/honors). Defensive awards cannot show in a box score, so DPOY / All-Defensive 1st Team
     // players qualify at a lower rating and their defensive trait counts for more.
     const dh = typeof p.hon === 'string' && /(^|,)(DPOY|D1)(,|$)/.test(p.hon);
     if (p.ovr >= (dh ? TR.ovrMinD : TR.ovrMin)) {
-      const c = [['magnet', p.ftr / 1.7], ['maestro', p.big ? p.ast / 1.3 : p.ast / 2.4], ['eraser', p.blk / 2.6 * (dh ? 1.5 : 1)], ['lockdown', p.stl / 1.8 * (dh ? 1.5 : 1)],
+      const c = [['magnet', p.ftr / 1.7], ['maestro', nb ? p.ast / 1.3 : p.ast / 2.4], ['eraser', p.blk / 2.6 * (dh ? 1.5 : 1)], ['lockdown', p.stl / 1.8 * (dh ? 1.5 : 1)],
         ['sniper', p.p3 >= 0.02 && p.r3 >= 0.4 ? p.r3 / 0.4 : 0], ['glass', (p.orb + p.drb) / 2 / 1.8], ['scorer', p.ovr >= 85 ? 0.9 * p.usg / 1.5 : 0]];
       for (const [k, v] of c) if (v >= 1 && v > bv) { bv = v; best = k; }
     }
-    p._tr = best ? { k: best, s: clamp((p.ovr - 66) / 26, 0.6, 1.4) } : null;
+    p._tr = best ? { k: best, s: clamp((p.ovr - 66) / 26, 0.6, 1.4) } : null; p._trk = rk;
     return p._tr;
   }
   const TEMPO = {                              // sekundi po posedu (prosek), umor, TOV, kvalitet šuta
@@ -129,7 +133,7 @@
   function userTeam(picks, name) {
     const players = picks.slice();
     const as = assign(players) || players.map(p => eligible(p)[0]);
-    players.forEach((p, i) => { p.slot = as[i]; p.guard = as[i] === 'PG' || as[i] === 'SG'; p.big = as[i] === 'PF' || as[i] === 'C'; });
+    players.forEach((p, i) => { if (p._nb === undefined) p._nb = !!p.big; p.slot = as[i]; p.guard = as[i] === 'PG' || as[i] === 'SG'; p.big = as[i] === 'PF' || as[i] === 'C'; });
     return { id: 'USER', season: 0, tm: 'YOU', name: name || 'My Team', label: name || 'My Team', players, user: true };
   }
 

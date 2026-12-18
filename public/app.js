@@ -407,7 +407,11 @@
   }
   // Light tap on the phone when a spin lands (Android app with the Haptics plugin; nothing anywhere else).
   function tapFeel() {
-    try { const H = nativePlugin('Haptics'); if (H) H.impact({ style: 'LIGHT' }).catch(() => { }); } catch (e) { }
+    try {
+      const H = nativePlugin('Haptics');
+      if (H) H.vibrate({ duration: 35 }).catch(() => { });
+      else if (APP && navigator.vibrate) navigator.vibrate(35);
+    } catch (e) { }
   }
   // Title celebration: a short, light effect over the screen, in the style the player equipped.
   function celebrate() {
@@ -1569,6 +1573,7 @@
       const gate = last ? new Promise(res => { S.seriesGate = res; }) : Promise.resolve();
       if (window.Ads && Ads.warm) Ads.warm();
       S.xpClosed = false;
+      if (!(APP && S.acct)) gate.then(() => sharePrepSoon(1500));
       if (last) setTimeout(() => { closeModal(); document.body.insertAdjacentHTML('beforeend', seriesCard(L, last.s, last.ri, last.kind, '', 'seriesok')); }, 0);
       if (champ) gate.then(() => setTimeout(() => { try { celebrate(); } catch (e) { } }, 200));
       if (APP && S.acct) gate.then(() => xpOv(S.verdict ? verdictRw(S.verdict) : null, `<div class="xpc"><div class="xpk">${esc(S.teamName)}</div><div class="xprec led num">${r.w}&ndash;${r.l}</div><h2 class="xpres ${champ ? 'champ' : ''}">${esc(champ ? 'Champions' : res.replace('Eliminated: ', 'Eliminated in the '))}</h2><div class="xpk">${champ ? 'Playoff record ' + pw0 + '-' + pl0 : L.userInPlayoffs ? 'Playoff record ' + pw0 + '-' + pl0 : 'Finished ' + seedOf(L) + ' in the conference'}</div><button class="btn pri xpgo" data-a="xpnext">Continue</button></div>`));
@@ -1611,7 +1616,11 @@
   };
 
   // Android app: full-screen XP and coin reveal right after the season is saved; the result screen is behind it.
-  function xpDone() { window.scrollTo(0, 0); S.xpClosed = true; if (S.pendingAd) { S.pendingAd = false; setTimeout(() => window.Ads && Ads.interstitial(), 600); } }
+  function xpDone() {
+    window.scrollTo(0, 0); S.xpClosed = true;
+    if (S.pendingAd) { S.pendingAd = false; setTimeout(() => window.Ads && Ads.interstitial(), 250); }
+    sharePrepSoon(1500);
+  }
   function xpOv(rw, splash) {
     const X = S.xp || (S.xp = { stage: 1, rw: null });
     let el = document.getElementById('xpov');
@@ -2273,6 +2282,29 @@
 
   // Share card: a 1080x1920 story image (Instagram/WhatsApp story size) drawn on a canvas. The top and bottom 220px stay
   // free of key content, because story apps put their own buttons there.
+  // The share image is drawn, compressed (JPEG, a fraction of a PNG's size) and, in the app, written to a file in the background
+  // a moment after the season ends, so tapping Share opens the share menu at once. One image per finished season.
+  function sharePrep() {
+    if (S.shareP && S.shareP.L === S.L) return S.shareP.p;
+    const L = S.L, rec = { L, done: false };
+    rec.p = (async () => {
+      const cv = await shareCanvas();
+      const blob = await new Promise((res, rej) => cv.toBlob(b => b ? res(b) : rej(new Error('blob')), 'image/jpeg', 0.9));
+      let uri = null;
+      const FS = APP && nativePlugin('Filesystem');
+      if (FS && nativePlugin('Share')) {
+        const b64 = await new Promise(res => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.readAsDataURL(blob); });
+        await FS.writeFile({ path: 'perfect-season.jpg', data: b64, directory: 'CACHE' });
+        uri = (await FS.getUri({ path: 'perfect-season.jpg', directory: 'CACHE' })).uri;
+      }
+      rec.done = true;
+      return { blob, uri };
+    })();
+    rec.p.catch(() => { if (S.shareP === rec) S.shareP = null; });
+    S.shareP = rec;
+    return rec.p;
+  }
+  const sharePrepSoon = ms => setTimeout(() => { if (S.screen === 'end' && S.L) sharePrep().catch(() => { }); }, ms);
   async function shareCanvas() {
     const L = S.L, r = L.rec[0], G = Math.max(1, r.w + r.l), champ = L.phase === 'champion', P = S.user.players, GAMES = RL().games;
     const FD = '"Barlow Condensed", "Arial Narrow", Impact, sans-serif', FB = 'Barlow, "Segoe UI", Arial, sans-serif';
@@ -2882,28 +2914,31 @@
     },
     async share() {
       const f = t => { const el = document.getElementById('saveInfo'); if (el) el.textContent = t; };
+      const btn = document.querySelector('[data-a=share]');
       try {
-        const cv = await shareCanvas(), blob = await new Promise(res => cv.toBlob(res, 'image/png')), file = new File([blob], 'perfect-season.png', { type: 'image/png' });
-        const PL = { Share: nativePlugin('Share'), Filesystem: nativePlugin('Filesystem') };
-        if (APP && PL.Share && PL.Filesystem) {
-          // native share sheet (needs the Share and Filesystem plugins from the next app build)
-          const b64 = await new Promise(res => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.readAsDataURL(blob); });
-          await PL.Filesystem.writeFile({ path: 'perfect-season.png', data: b64, directory: 'CACHE' });
-          const u = await PL.Filesystem.getUri({ path: 'perfect-season.png', directory: 'CACHE' });
-          await PL.Share.share({ title: 'Perfect Season', text: 'My Perfect Season: ' + S.L.rec[0].w + '-' + S.L.rec[0].l, files: [u.uri], dialogTitle: 'Share your season' });
-          return;
-        }
-        if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: 'My Perfect Season: ' + S.L.rec[0].w + '-' + S.L.rec[0].l }); return; }
+        const ready = S.shareP && S.shareP.L === S.L && S.shareP.done;
+        if (!ready) { f('Preparing the image...'); if (btn) btn.disabled = true; }
+        const { blob, uri } = await sharePrep();
+        if (btn) btn.disabled = false; if (!ready) f('');
+        const text = 'My Perfect Season: ' + S.L.rec[0].w + '-' + S.L.rec[0].l;
+        const SH = nativePlugin('Share');
+        if (APP && SH && uri) { await SH.share({ title: 'Perfect Season', text, files: [uri], dialogTitle: 'Share your season' }); return; }
+        const file = new File([blob], 'perfect-season.jpg', { type: 'image/jpeg' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text }); return; }
         if (APP) {
           const url = URL.createObjectURL(blob);
           closeModal();
           document.body.insertAdjacentHTML('beforeend', `<div class="modal sharefull" data-a="closemodal"><img class="shareimg" alt="Share card" src="${url}"><div class="sharehint">Take a screenshot to share it. Tap to close.</div></div>`);
           setTimeout(() => { const h = document.querySelector('.sharehint'); if (h) h.classList.add('gone'); }, 2500);
-          f('');
           return;
         }
-        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'perfect-season.png'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); f('Image saved.');
-      } catch (e) { if (!e || e.name !== 'AbortError') f('Could not create the image.'); }
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'perfect-season.jpg'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); f('Image saved.');
+      } catch (e) {
+        if (btn) btn.disabled = false;
+        const m = String((e && (e.message || e.errorMessage)) || '');
+        if (e && e.name === 'AbortError' || /cancel/i.test(m)) { f(''); return; }       // the player closed the share menu
+        f('Could not create the image.');
+      }
     },
     copy() {
       const L = S.L, r = L.rec[0];

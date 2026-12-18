@@ -33,9 +33,9 @@ ili EuroLeague), pa ih vodiš kroz celu sezonu i plejof, simulacijom ili treners
      u `app/android/app/build.gradle`. **Trenutno je 2, sledeći je 3.** Pre builda: `npx cap sync android`.
    - **Izmena šeme baze:** daj Filipu tačan SQL da ga pokrene u Neon SQL editoru, i dopiši ga u `schema.sql`.
 5. **Isporuka izmena:** pravi zip sa promenjenim fajlovima u istoj strukturi foldera (npr. `public/app.js`), nazvan
-   `updateNN.zip` (poslednji je **update85**, sledeći je **update86**). Filip ga raspakuje u koren projekta preko
+   `updateNN.zip` (poslednji je **update87**, sledeći je **update88**). Filip ga raspakuje u koren projekta preko
    postojećih fajlova i pushuje na GitHub, a Vercel sam deployuje. Šalji samo ono što si stvarno menjao.
-6. **Ništa da se ne pokvari:** pre isporuke pokreni `npm test` (61 testova, svi moraju da prođu) i proveri izmenu u
+6. **Ništa da se ne pokvari:** pre isporuke pokreni `npm test` (63 testova, svi moraju da prođu) i proveri izmenu u
    headless Chrome-u na veličini telefona (odeljak 12). Reci iskreno šta nisi mogao da proveriš (prave reklame, pravi telefon).
 7. **Rollback:** Vercel Instant Rollback (Hobby plan može da se vrati samo na neposredno prethodni deployment; posle
    rollbacka sledeći push mora ručno da se postavi preko "Promote to Production").
@@ -82,7 +82,7 @@ api/               Vercel serverless funkcije
 lib/               session.js (JWT, kolačić __Host-), db.js, http.js, google.js, draftlogic.js, shoplogic.js, sim.js, store.js, validate.js
 app/               Capacitor Android projekat (vidi 8)
 scripts/           pipeline podataka (Python) i alati (update-sim-lock.mjs, balance-check.mjs, measure-impact.mjs)
-tests/             node --test (61 testova), sim.lock.json
+tests/             node --test (63 testova), sim.lock.json
 schema.sql         cela šema baze (idempotentna, može da se pokrene ponovo)
 docs/ANDROID.md    uputstvo za Android
 README.md, SECURITY.md
@@ -252,7 +252,7 @@ U aplikaciji se za sada prikazuje preko celog ekrana za screenshot; pravi Androi
 
 ## 12. Kako testirati
 
-- `npm test`: 61 testova (server, draft, sim lock, statički fajlovi, e2e preko jsdom-a). Svi moraju da prođu.
+- `npm test`: 63 testova (server, draft, sim lock, statički fajlovi, e2e preko jsdom-a). Svi moraju da prođu.
 - Lokalno: `python3 -m http.server 8099 --directory public` i otvori `http://localhost:8099/?app=1` (app režim, gost, bez servera).
 - Headless Chrome (`--remote-debugging-port=9333`) sa malim CDP skriptama na viewportu 390x844 (DSF 3): klik na
   `[data-a=...]`, `p.eval(...)`, screenshot. Pomoćne globalne promenljive u igri: `window.__S` (stanje), `__render`,
@@ -308,6 +308,14 @@ U aplikaciji se za sada prikazuje preko celog ekrana za screenshot; pravi Androi
     pick (prvi izbor), coach (prvi dan sezone). Nestaje kad igrač uradi radnju ili tapne Got it; `localStorage['ps_tips']`.
     Ko već ima XP ne vidi vodič (`{all:1}`), osim posle "Show tips again" (`{again:1}`).
     **Za snimanje klipova:** pre snimanja postaviti `localStorage.ps_tips = '{"all":1}'`.
+- update86: **važna popravka simulacije**: `E.traitOf` je pamtio osobinu igrača (`p._tr`) bez obzira na ulogu, a osobina
+  zavisi od `p.big`, koji `userTeam` menja kad se igrač stavi na drugu poziciju. Kopija pika je nasleđivala keš sa originala
+  (draft ekran, ranija sezona u istom procesu), pa su telefon i topla Vercel instanca ponekad dobijali različitu sezonu i server je
+  odbijao rezultat ("unfinished"/invalid). Od update87: osobina se uvek računa iz PRIRODNE pozicije igrača (`p._nb`, sačuvan u `userTeam` pre nego što se `p.big` promeni po slotu), pa je ista kao bedž na draft ekranu; keš je vezan za to (`p._trk`). Od svih osobina samo maestro zavisi od toga (visoki: ast >= 1.3, ostali: ast >= 2.4). Testovi: `tests/fixtures/trait-cache-seasons.json`
+  (dve stvarne sezone koje su pre padale) i test keša po ulozi. `Core.VERSION` nije menjan (menja se samo ono što je već bilo neodređeno),
+  `sim.lock.json` osvežen. Takođe: vibracija preko `Haptics.vibrate(35 ms)` (impact LIGHT neki telefoni ignorišu, fallback
+  `navigator.vibrate`); share slika se pravi unapred (`sharePrep`, JPEG 0.9, fajl u CACHE) pa se meni otvara odmah; interstitial
+  samo ako je spreman za 1,5 s (inače se preskače, nikad ne iskače kasnije); reklame se osvežavaju na 10 min ako su zastarele.
 - update85: posle builda v3 (versionCode 3, 1.1, na Alpha 17.12; **sledeći build je versionCode 4**):
   - Nativni pluginovi se traže preko `nativePlugin(name)` (`Capacitor.isPluginAvailable` + `registerPlugin`). `Capacitor.Plugins.X`
     NE radi kad se stranica učitava sa sajta, zato vibracija i share nisu radili u v3.

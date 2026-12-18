@@ -185,3 +185,30 @@ test('rearranging drafted players: move, swap, and server accepts the new positi
   assert.ok(moved + swapped >= 0);
   await rejects(opStart(store, U, { hard: false, from: 1990, to: 2012, ver: sim.version }).then(async ({ id: i2 }) => { await opSpin(store, U, { id: i2 }); return opPick(store, U, { id: i2, i: 0, pos: null, arr: ['PG', 'PG'] }); }), 400);
 });
+
+// Two real seasons whose result used to depend on which player traits had been looked up before (a warm server vs a fresh phone).
+test('replay gives the same season whether player traits were cached before or not', async () => {
+  const fs = await import('node:fs');
+  const fx = JSON.parse(fs.readFileSync(new URL('./fixtures/trait-cache-seasons.json', import.meta.url)));
+  const all = sim.teams.flatMap(t => t.players);
+  const run = f => { const picks = []; f.picks.forEach(r => picks.push(C.makePick(picks, sim.byId.get(r.t), r.i, r.p)));
+    const SE = C.replay({ picks, pool: C.poolOf(sim.teams, f.eraFrom, f.eraTo), seed: f.seed, hard: f.hard, name: 'x', comp: f.comp }, JSON.parse(JSON.stringify(f.log)), true);
+    return JSON.stringify([SE.L.phase, SE.L.rec]); };
+  for (const f of fx) {
+    all.forEach(p => { delete p._tr; delete p._trk; });
+    const cold = run(f);
+    all.forEach(p => E.traitOf(p));                     // what the draft screen or an earlier season leaves behind
+    assert.equal(run(f), cold);
+  }
+});
+test('a trait comes from the natural position, wherever the drafted player is placed', () => {
+  const pick = sim.teams.flatMap(t => t.players).find(p => { const a = { ...p, big: true }, b = { ...p, big: false }; [a, b].forEach(x => { delete x._tr; delete x._trk; delete x._nb; }); return JSON.stringify(E.traitOf(a)) !== JSON.stringify(E.traitOf(b)); });
+  assert.ok(pick, 'a player whose trait depends on big/guard');
+  const want = E.traitOf({ ...pick, _tr: undefined, _trk: undefined });
+  const placed = { ...pick, _tr: undefined, _trk: undefined, _nb: undefined };
+  E.userTeam([placed]);                                   // placed anywhere: p.big follows the slot, the trait does not
+  placed.big = !pick.big; delete placed._tr;
+  assert.deepEqual(E.traitOf(placed), want);
+  const seen = { ...pick }; E.traitOf(seen); const copy = { ...seen, big: !pick.big, _nb: !!pick.big };   // a pick copied after the draft screen
+  assert.deepEqual(E.traitOf(copy), want);
+});

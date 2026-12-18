@@ -51,6 +51,8 @@
     catch (e) { if (++iTry <= 5) setTimeout(preloadI, 30000 * iTry); }
     iLoad = null; })())); };
   if (native) setTimeout(() => { preloadR(); preloadI(); }, 2500);
+  // Keep the loaded ads fresh during long sessions (checked every 10 minutes, reloaded only when stale and the app is in front).
+  if (native) setInterval(() => { if (document.visibilityState === 'visible' && !rLoad && !iLoad) { fresh(); if (!iReady) preloadI(); if (!rReady) preloadR(); } }, 10 * 60 * 1000);
   function loadingBox(text) { const m = document.createElement('div'); m.className = 'modal'; m.innerHTML = '<div class="box" role="dialog" aria-modal="true"><h2>' + text + '</h2><div class="lvbar big adload"><i></i></div></div>'; document.body.appendChild(m); return m; }
 
   window.Ads = {
@@ -99,7 +101,9 @@
     // Shown at most once per finished season, never during play. Failure to show is silent.
     async interstitial() {
       if (!native) return;
-      try { await init(); fresh(); if (!iReady) { const p = preloadI(); if (p) await Promise.race([p, new Promise(r => setTimeout(r, 8000))]); } if (!iReady) return; iReady = false; await AM.showInterstitial(); } catch (e) { } finally { preloadI(); }
+      // Shown right after the player closes the season result, or not at all: an ad that pops up seconds later, in the middle of
+      // something else, is jarring (and against AdMob's rules for interstitials). A short wait covers an ad that is almost loaded.
+      try { await init(); fresh(); if (!iReady) { const p = preloadI(); if (p) await Promise.race([p, new Promise(r => setTimeout(r, 1500))]); } if (!iReady) return; iReady = false; await AM.showInterstitial(); } catch (e) { } finally { preloadI(); }
     }
   };
 })();
