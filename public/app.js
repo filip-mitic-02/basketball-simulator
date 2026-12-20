@@ -653,7 +653,9 @@
   // pre: the bonus re-spin being claimed (after a rewarded ad); the reel starts now and the respin waits for it.
   async function doSpin(isRespin, pre) {
     const D = S.D;
-    if (D.phase === 'spinning' || D.round >= 10 || D.ghost) return;
+    // A spin may start while the last pick is still being confirmed (D.ghost): the reel turns at once and the server
+    // spin is sent as soon as the pick has landed, so the player never waits on the round trip.
+    if (D.phase === 'spinning' || D.round + (D.ghost ? 1 : 0) >= 10 || (D.ghost && isRespin)) return;
     if (isRespin && !pre && D.skips <= 0) return;
     D.phase = 'spinning'; D.sel = null; D.err = null; D.placing = false; D.layerMin = false; D.reel = null; render();
     let final = null, n = 0;
@@ -673,6 +675,8 @@
       if (D.skips <= 0) { D.phase = 'choose'; D.reel = D.cur; render(); return; }
     }
     if (D.id) {                                   // signed in: the server rolls with a secret only it knows
+      if (D.pickWait && !(await D.pickWait)) return;   // the pick failed: confirm() already put the choice back
+      if (S.D !== D || D.phase !== 'spinning') return;
       try {
         const r = await api('/api/draft', { method: 'POST', body: JSON.stringify({ op: isRespin ? 'respin' : 'spin', id: D.id }) });
         const f = S.byId.get(r.team); if (!f) throw new Error('team');
@@ -1144,7 +1148,8 @@
     const sp = D.phase === 'choose' && D.sel != null ? D.cur.players[D.sel] : null, vis = statsVisible();
     const placing = !!(sp && D.placing), t = D.phase === 'choose' ? D.cur : D.reel;
     const reel = `<div class="reelbox ${D.phase === 'spinning' ? 'spin' : ''} ${D.landed ? 'land' : ''} ${D.fx ? 'fx' : ''}" id="reelbox" style="${t ? clubStyle(t.tm) : ''}"><div id="reelC">${t ? crest(t.tm, 54) : ''}</div><div class="t"><small>Team</small><div class="v ${t ? nameLen(t.name) : ''}" id="reelT">${t ? esc(t.name) : 'Spin to start'}</div></div><div class="y led num" id="reelY">${t ? t.season : '----'}</div></div>`;
-    const dots = '<div class="dots" aria-label="Pick ' + Math.min(D.round + 1, 10) + ' of 10">' + Array.from({ length: 10 }, (_, k) => `<i class="${k < D.round ? 'd' : k === D.round ? 'c' : ''}"></i>`).join('') + '</div>';
+    const rd = D.round + (D.ghost ? 1 : 0);   // a pick being confirmed already counts
+    const dots = '<div class="dots" aria-label="Pick ' + Math.min(rd + 1, 10) + ' of 10">' + Array.from({ length: 10 }, (_, k) => `<i class="${k < rd ? 'd' : k === rd ? 'c' : ''}"></i>`).join('') + '</div>';
     const chips = D.phase === 'choose' ? `<div class="rsp"><button class="rsp-b" data-a="respin" ${D.skips <= 0 ? 'disabled' : ''}>${IC_RS}<span><b>Re-spin</b><small>${D.skips} left</small></span></button>
       ${D.skips <= 0 && (D.bonus || 0) < Core.MAX_BONUS_SPINS ? `<button class="rsp-b ad" data-a="bonusspin">${IC_CAM}<span><b>Watch ad</b><small>+1 re-spin</small></span></button>` : ''}
       ${S.hard ? `<button class="rsp-b" data-a="scout" ${(D.scouts <= 0 || D.scoutedId === D.cur.id) ? 'disabled' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.500"/><path d="m16 16 5 5"/></svg><span><b>Scout</b><small>${D.scouts} left</small></span></button>` : ''}</div>` : '';
@@ -1159,7 +1164,7 @@
       layer = `<div class="lyr ${min ? 'min' : ''} ${D.fx ? 'up' : ''}" id="lyr">
         <button class="lyr-h" ${ch ? 'data-a="lyrtoggle"' : 'disabled'} aria-label="${min ? 'Show players' : 'Hide players'}"><i class="chev"></i>${min ? `<span class="lyr-t">${esc(D.cur.season + ' ' + D.cur.name)}</span>` : ''}</button>
         <div class="lyr-b">${reel}${chips}${ch ? `<div class="lyr-list">${draftList(D)}</div>` : '<div class="lyr-list"></div>'}${foot}</div></div>`;
-    } else bar = `<div class="dbar"><div class="dbi"><span class="dbh">Pick ${Math.min(D.round + 1, 10)} of 10: spin for a team and season</span></div><button class="btn pri" data-a="spin">Spin</button></div>`;
+    } else bar = `<div class="dbar"><div class="dbi"><span class="dbh">Pick ${Math.min(D.round + (D.ghost ? 1 : 0) + 1, 10)} of 10: spin for a team and season</span></div><button class="btn pri" data-a="spin">Spin</button></div>`;
     return `<div class="adr ${placing ? 'placing' : ''} ${D.mv != null ? 'moving' : ''} ${D.phase === 'choose' && !placing ? 'lyrup' : ''}"><div class="adr-top">${dots}<button class="chip" data-a="report">Team report</button></div>
       ${D.err ? `<div class="banner" role="alert">${esc(D.err)}</div>` : ''}${rosterPanel()}</div>${layer}${bar}`;
   }
@@ -2756,25 +2761,29 @@
       const i = D.sel, pos = D.selPos || null, np = Core.makePick(D.picks, D.cur, i, pos);
       if (!np) return;
       if (D.busy) return;
-      let seed = null;
+      let seed = null, spun = false;
       if (D.id) {
         D.busy = true; D.pend = { i, pos }; persist();
         const body = JSON.stringify({ op: 'pick', id: D.id, i, pos, ...(D.dirty ? { arr: E.assign(D.picks) } : {}) });
         // The player goes onto the court right away while the server confirms the pick (a "ghost" that the saved snapshot
         // ignores); the real pick below replaces it with exactly the same placement.
         const keep = D.slot ? D.slot.slice() : [], want0 = D.selPos ? (D.selSlot || 0) : 9;
+        let settle; D.pickWait = new Promise(r => { settle = r; });
         D.ghost = { slot: keep }; normSlots(D); D.picks.push(np); D.slot.push(want0); normSlots(D);
         D.sel = null; D.placing = false; D.layerMin = false; D.phase = 'idle'; render();
-        const undo = () => { D.picks.pop(); D.slot = keep; D.ghost = null; D.phase = 'choose'; D.sel = i; };
+        const undo = () => { D.picks.pop(); D.slot = keep; D.ghost = null; D.phase = 'choose'; D.sel = i; D.reel = D.cur; };
         try { const r = await api('/api/draft', { method: 'POST', body }); if (r.done) seed = r.seed; }
-        catch (e) { undo(); D.pend = null; return draftError(e); }
+        catch (e) { undo(); D.pend = null; D.pickWait = null; settle(false); return draftError(e); }
         D.picks.pop(); D.slot = keep; D.ghost = null;
-        D.busy = false; D.pend = null;
+        D.busy = false; D.pend = null; D.pickWait = null;
+        spun = D.phase === 'spinning';   // the next spin already started while this pick was confirmed
+        setTimeout(() => settle(true), 0);   // let the pick below land first
       }
       (D.refs || (D.refs = [])).push([D.cur.id, i]);
       const want = D.selPos ? (D.selSlot || 0) : 9;   // the spot he was put on (court or bench); none chosen: the first free one
       normSlots(D); D.picks.push(np); D.slot.push(want); normSlots(D); D.selPos = null; D.selSlot = null; D.dirty = false; D.mv = null; D.placing = false; D.layerMin = false;
-      D.round++; D.sel = null; D.cur = null; D.phase = 'idle'; D.reel = null;
+      D.round++; D.sel = null; D.cur = null;
+      if (!spun) { D.phase = 'idle'; D.reel = null; }
       if (D.round >= 10) {
         S.revealed = true; S.seed = D.id ? seed : newSeed();
         S.user = E.userTeam(D.picks, S.teamName); S.plan = E.defaultPlan(S.user, RL()); if (APP) S.plan.starters = (D.arranged && courtFive(D)) || appBestFive(S.user.players);
