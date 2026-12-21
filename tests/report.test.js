@@ -39,7 +39,11 @@ test('a roster of no ball handlers is flagged, with the cost the engine charges'
   assert.ok(a.notes.some(n => /ball handler/i.test(n.text)));
   const good = R.analyze(noPass.map(p => Object.assign({}, p, { ast: p.guard ? 1.6 : p.ast })), pool, 'k');
   assert.ok(!good.syn.some(s => s.k === 'handler'));
-  assert.ok(good.wins > a.wins, 'projection drops without a handler');
+  // The projection follows the simulation: the same guards turned into real passers (their rating pays for the assists, as a
+  // real player's does) win more. Raising assists alone, with the rating unchanged, lowers the rest of their game in the
+  // engine (Engine.coreOf), and the simulation itself then wins fewer games, so that roster is not the comparison.
+  const real = R.analyze(noPass.map(p => Object.assign({}, p, p.guard ? { ast: 1.6, ovr: p.ovr + E.CRED.ast[0] * 1.1 } : {})), pool, 'k');
+  assert.ok(real.wins > a.wins, 'projection drops without a handler');
 });
 test('lift is positive when the added player is strong in the missing category', () => {
   const picks = draft(p => (p.ppg || 0) - 3 * (p.apg || 0)).slice(0, 6);

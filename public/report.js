@@ -9,15 +9,28 @@
   let CORE = null, ENG = null;
 
   // Measured on the final simulation: points per game won by one rating point for the whole rotation, and wins per point per game.
-  const PPG_PER_RATING = 1.1, WINS_PER_PPG = 1.45;
+  const PPG_PER_RATING = 1.1;
   // Measured cost of the team-level synergies in the game engine (points per game, worst case).
   const SYN = { handler: 2.6, cramped: 0.5, usage: 0.7 };
-  // Projected wins from the minute-weighted rating of the roster (quadratic fit on ~110 simulated seasons of random-to-best drafts (1990-2026),
-  // residual sd about 5.5 wins; the opposition, injuries of form and coaching make up the rest).
-  const projWins = r => -381.03 + 10.5477 * r - 0.059518 * r * r;
-  // EuroLeague (38 games), same method: ~150 simulated seasons of random-to-best drafts, residual sd about 3 wins.
-  const projWinsEL = r => -138.18 + 4.14897 * r - 0.024145 * r * r;
+  // Projected wins: a logistic model on the values the simulation itself plays with (the rotation-weighted core rating, passing,
+  // rebounding, blocks, steals, turnovers, fouls, free throws, shooting, usage and traits). Fitted on simulated seasons of
+  // random-to-best drafts from every era (NBA: 640 rosters, two seasons each; EuroLeague: 520). Cross-validated error against a
+  // season played: NBA 3.6 wins on average (5.9 with the old rating-only formula, which also ran about 4.5 wins high),
+  // EuroLeague 2.1 (was 3.3). The same roster replayed differs by about 3 wins (NBA) from luck alone, so that is the floor.
+  const PROJ_F = ['core', 'ast', 'reb', 'blk', 'stl', 'tov', 'pf', 'ftr', 'p3', 'p2', 'usg', 'trs'];
+  const PROJ = {
+    nba: { g: 82, c: [-12.39269, 0.21161, 1.04386, 0.62699, 0.22759, 0.43671, -1.03125, -0.82402, 0.32992, 22.2328, 9.15217, -1.39746, 1.42567] },
+    el: { g: 38, c: [-8.43031, 0.14586, 1.09531, 0.44428, 0.09553, -0.05037, -1.08401, -0.23877, 0.35636, 28.52808, 5.66386, -0.5472, 0.78114] }
+  };
   const TG = [34, 33, 32, 30, 29, 24, 20, 16, 12, 10];
+  function projWinsOf(players, el) {
+    const M = el ? PROJ.el : PROJ.nba, top = byRating(players).slice(0, TG.length);
+    const val = (p, f) => f === 'core' ? N(ENG.coreOf(p)) : f === 'reb' ? (N(p.orb) + N(p.drb)) / 2 : f === 'trs' ? (ENG.traitOf && ENG.traitOf(p) ? N(ENG.traitOf(p).s) : 0) : N(p[f]);
+    let w = 0; const x = PROJ_F.map(() => 0);
+    top.forEach((p, i) => { w += TG[i]; PROJ_F.forEach((f, k) => { x[k] += TG[i] * val(p, f); }); });
+    let z = M.c[0]; PROJ_F.forEach((f, k) => { z += M.c[k + 1] * x[k] / w; });
+    return Math.max(0, Math.min(M.g, Math.round(M.g / (1 + Math.exp(-z)))));
+  }
 
   // Each category: the part of the rating it stands for (ovr points, relative to an average player).
   const CATS = [
@@ -98,7 +111,7 @@
     const cats = Object.fromEntries(list.map(c => [c.k, c]));
     const rating = teamVal(p => N(p.ovr), players);
     const isEL = String(key).slice(0, 3) === 'el:';
-    const wins = complete ? (isEL ? Math.max(3, Math.min(38, Math.round(projWinsEL(rating) + 0.8 * synPts))) : Math.max(8, Math.min(82, Math.round(projWins(rating) + WINS_PER_PPG * synPts)))) : null;
+    const wins = complete ? projWinsOf(players, isEL) : null;
     const holes = list.filter(c => c.pts <= -0.9 && c.pct < 25).sort((a, b) => a.pts - b.pts);
     const cost = holes.reduce((a, c) => a + c.pts, 0) + synPts;
     const verdict = (cost > -0.9 ? 'No real weakness' : holes.length + syn.filter(s => s.pts <= -0.8).length >= 2 ? 'Unbalanced roster' : 'One big hole');

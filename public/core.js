@@ -9,13 +9,14 @@
 
   // Bump whenever engine.js, league.js, core.js or data.json change in a way that can alter a result.
   // tests/sim-lock.test.js fails if the files change without a bump.
-  const VERSION = 'sim-2026-12-01.1';
+  const VERSION = 'sim-2026-12-21.1';
   const DRAFT_ROUNDS = 10, MAX_SKIPS = 1, MAX_BONUS_SPINS = 2, MIN_Y = 1950, MAX_Y = 2026, MIN_POOL = 60;
   const PLAN_AUTO = ['auto', 'forced', 'manual'];
 
   // ---------- data ----------
   // Production bonus on top of the game-score rating: points + rebounds + assists + stocks relative to the season,
   // and averaging a triple-double. Applied once at load, in place.
+  const C_ADJ = 2;
   function prepData(D) {
     if (D._prep) return D;
     D._prep = true;
@@ -34,7 +35,18 @@
     });
     return D;
   }
-  function mkTeams(D) { prepData(D); return D.teams.map(r => E.mkTeam(r, D.fields)); }
+  // Box-score ratings lean toward centers (field-goal percentage, offensive rebounds and blocks all count in their favor):
+  // with the same honors (All-NBA / All-EuroLeague tier) or the same minutes, centers came out 1.5 to 2 display points above
+  // guards and forwards, in both competitions. Two rating points off evens that out. Its own step and flag, because the
+  // EuroLeague file ships with the production bonus already applied (_prep).
+  function posAdjust(D) {
+    if (D._cadj) return D;
+    D._cadj = true;
+    const io = D.fields.indexOf('ovr'), ip = D.fields.indexOf('pos');
+    D.teams.forEach(t => t[4].forEach(r => { if (r[ip] === 'C') r[io] -= C_ADJ; }));
+    return D;
+  }
+  function mkTeams(D) { prepData(D); posAdjust(D); return D.teams.map(r => E.mkTeam(r, D.fields)); }
   const poolOf = (teams, from, to) => teams.filter(t => t.season >= from && t.season <= to);
   const validEra = (from, to) => Number.isInteger(from) && Number.isInteger(to) && from >= MIN_Y && to <= MAX_Y && to - from >= 3;
 

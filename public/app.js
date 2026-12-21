@@ -752,7 +752,7 @@
     const notes = a.notes.map(n => `<li class="${n.kind}">${ic[n.kind]}<span>${esc(n.text)}</span></li>`).join('');
     return `<div class="panel rp"><div class="eyebrow">${title}</div>
       <div class="rp-head"><div class="rp-score ${a.tier}"><b class="led num">${a.partial ? a.count + '/10' : a.wins}</b><span>${a.partial ? 'DRAFTED' : 'PROJ. WINS'}</span></div>
-        <div><div class="rp-v">${a.verdict}</div><div class="rp-s">${a.partial ? 'The projection unlocks when the roster is complete. Bars compare each area with a typical draft.' : 'Projected from rating, role fit and synergy. Bars show points per game against a typical draft in this era.'}</div></div></div>
+        <div><div class="rp-v">${a.verdict}</div><div class="rp-s">${a.partial ? 'The projection unlocks when the roster is complete. Bars compare each area with a typical draft.' : 'Projected from what each player does in the simulation (scoring, passing, rebounding, defense, shooting and traits). Bars show points per game against a typical draft in this era.'}</div></div></div>
       <div class="rp-rows">${rows}</div><ul class="rp-notes">${notes}</ul></div>`;
   }
   // On a draft card: does this player lift the weakest area of the roster?
@@ -865,13 +865,13 @@
         if (p) {
           if (pi === D.mv) return spotHtml(pos, p, 'mv', null, k === 1, pi);
           if (pos === moverPos || (mvT.includes(pos) && Core.origElig(p).includes(moverPos) && Core.rearrange(P, D.mv, pos, pi))) { nT++; return spotHtml(pos, p, 'swap', null, k === 1, pi); }
-          // a position he can play, but this player cannot take his place: lit, and a tap says why
+          // a position he can play, but this player cannot take his place: not a target, so it stays dimmed; a tap says why
           if (mvT.includes(pos)) return spotHtml(pos, p, 'elig', null, k === 1, pi);
           return spotHtml(pos, p, 'other', null, k === 1, pi);
         }
         const free = pos === moverPos || (mvT.includes(pos) && Core.rearrange(P, D.mv, pos));
         if (free) nT++;
-        return spotHtml(pos, null, free ? 'mvok' : mvT.includes(pos) ? 'eligx' : 'lock', null, k === 1);
+        return spotHtml(pos, null, free ? 'mvok' : 'lock', null, k === 1);
       }
       const st = stOf(pos, k);
       const target = sp && fp.includes(pos) && !p;   // any empty spot, court or bench, at a position he can play
@@ -1505,7 +1505,9 @@
     if (document.getElementById('xpov')) { ACTIONS.xpclose(); return true; }     // season rewards overlay: Back closes it like Continue
     if (S.sheet) { S.sheet = null; refreshSheet(); renderTabs(); return true; }
     if (S.screen === 'game') { locked(); return true; }
-    if (['draft', 'prep', 'coach', 'hub', 'trade', 'po'].includes(S.screen)) { askLeave(); return true; }
+    // Trade: Back goes to the list of players first (a chosen player or position is dropped), then back to the season.
+    if (S.screen === 'trade') { if (S.tr && S.tr.give != null) ACTIONS.tstep({ v: '1' }); else ACTIONS.tback(); return true; }
+    if (['draft', 'prep', 'coach', 'hub', 'po'].includes(S.screen)) { askLeave(); return true; }
     if (S.screen !== 'menu' && S.screen !== 'loading') { go('menu'); return true; }
     return false;
   }
