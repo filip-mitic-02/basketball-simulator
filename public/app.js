@@ -202,6 +202,7 @@
   function go(screen) { S.screen = screen; if (S.sheet && (S.sheet.startsWith('h_') || (APP && S.sheet === 'account'))) S.sheet = null; if (screen === 'prep' || screen === 'coach') S.ctab = 'lineup'; if (screen === 'hub') S.htab = S.htab || 'games'; render(); window.scrollTo(0, 0); }
   function render() {
     if (S.screen !== 'game') stopLive();
+    if (S.screen !== 'end') document.body.classList.remove('endveil');
     const lst = APP && document.querySelector('.lyr-list'), lst0 = lst ? lst.scrollTop : 0;
     app.innerHTML = (SCREENS[S.screen] || SCREENS.menu)();
     if (AFTER[S.screen]) AFTER[S.screen]();
@@ -1578,6 +1579,8 @@
       // App: the series that ended the season comes first; the XP and coin reveal waits until it is closed.
       const last = APP ? lastSeries(L) : null;
       const gate = last ? new Promise(res => { S.seriesGate = res; }) : Promise.resolve();
+      // The result screen stays hidden behind the last series card and the rewards overlay, so the outcome is not given away.
+      if (APP && (last || S.acct)) { document.body.classList.add('endveil'); if (!S.acct) gate.then(() => document.body.classList.remove('endveil')); }
       if (window.Ads && Ads.warm) Ads.warm();
       S.xpClosed = false;
       if (!(APP && S.acct)) gate.then(() => sharePrepSoon(1500));
@@ -1624,7 +1627,7 @@
 
   // Android app: full-screen XP and coin reveal right after the season is saved; the result screen is behind it.
   function xpDone() {
-    window.scrollTo(0, 0); S.xpClosed = true;
+    window.scrollTo(0, 0); S.xpClosed = true; document.body.classList.remove('endveil');
     if (S.pendingAd) { S.pendingAd = false; setTimeout(() => window.Ads && Ads.interstitial(), 250); }
     sharePrepSoon(1500);
   }

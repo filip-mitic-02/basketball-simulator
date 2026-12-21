@@ -747,3 +747,6 @@ body.app .lpin{bottom:calc(78px + env(safe-area-inset-bottom,0px))}
 .lpin .lrow.me{background:linear-gradient(180deg,#2a2614,#1f1d12)}
 .lrow.me{border-radius:10px;padding-left:8px;padding-right:8px;border:1px solid rgba(255,176,32,.6)}
 .lpin .lrow{border-radius:12px;padding:10px 12px;border:1px solid rgba(255,176,32,.7)}
+
+/* Season end: the result screen is hidden until the last series card and the rewards overlay are closed */
+body.endveil #app,body.endveil #tabs{visibility:hidden}
