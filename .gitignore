@@ -5,3 +5,7 @@ node_modules/
 .vercel/
 *.csv
 .DS_Store
+dist/
+public/_headers
+.wrangler/
+.dev.vars

@@ -6,7 +6,8 @@
   "description": "Draft 10 players, coach a full NBA season and the playoffs. Google sign-in, Postgres leaderboard.",
   "scripts": {
     "dev": "vercel dev",
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "build:worker": "node scripts/build-worker.mjs"
   },
   "engines": {
     "node": ">=20"
@@ -16,6 +17,8 @@
     "jose": "^5.9.6"
   },
   "devDependencies": {
-    "jsdom": "^31.0.1"
+    "esbuild": "^0.25.12",
+    "jsdom": "^31.0.1",
+    "wrangler": "^4.176.2"
   }
 }
