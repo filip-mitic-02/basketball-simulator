@@ -4,7 +4,26 @@
 <meta name="google" content="notranslate">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Perfect Season</title>
+<title>Perfect Season | Basketball Draft and Coaching Game</title>
+<meta name="description" content="Draft 10 players from random teams in NBA and EuroLeague history, then coach them through a full season and the playoffs. Can you go 82-0? Free to play.">
+<meta name="theme-color" content="#0b1220">
+<link rel="canonical" href="https://perfectseasongame.com/">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Perfect Season">
+<meta property="og:title" content="Perfect Season: Draft 10. Coach them to 82-0.">
+<meta property="og:description" content="The basketball draft and coaching game. Spin a random team from NBA and EuroLeague history, draft one player, repeat ten times, then coach the season. Free to play.">
+<meta property="og:url" content="https://perfectseasongame.com/">
+<meta property="og:image" content="https://perfectseasongame.com/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Perfect Season: draft 10 players and coach them to 82-0">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Perfect Season: Draft 10. Coach them to 82-0.">
+<meta name="twitter:description" content="The basketball draft and coaching game. NBA and EuroLeague history. Free to play.">
+<meta name="twitter:image" content="https://perfectseasongame.com/og.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="appmode.css">
@@ -652,14 +671,30 @@ input[type=range].mins::-moz-range-thumb{width:14px;height:14px;border-radius:50
 .segb button em{font-style:normal;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#1a1200;background:var(--amber);border-radius:10px;padding:1px 7px}
 @media(max-width:700px){.arow,.arow2{grid-template-columns:1fr}}
 /* ---- season form strip ---- */
-.strip{display:flex;flex-wrap:wrap;gap:10px 14px;margin-top:14px}
-.fgrp{display:grid;gap:4px}
-.fgl{font-size:10px;letter-spacing:.08em;color:var(--mute);font-family:var(--display)}
-.fg{display:flex;gap:2px}
-.fg i{width:11px;height:22px;border-radius:3px;background:#1a2231;border:1px solid #243049}
-.fg i.w{background:linear-gradient(180deg,#46e08d,#29b86a);border-color:#2fbf72}
-.fg i.l{background:linear-gradient(180deg,#ff6c7e,#d9405a);border-color:#e0536a;height:22px}
-.fg i.n{border-color:var(--amber);box-shadow:0 0 0 1px var(--amber)}
+.strip{display:flex;gap:8px;margin-top:16px;padding:12px;border-radius:12px;background:rgba(8,12,20,.55);border:1px solid #1e2a40}
+.fgrp{display:flex;flex-direction:column;gap:6px;min-width:0}
+.fg{display:flex;gap:2px;height:30px}
+.fg i{flex:1 1 0;min-width:0;border-radius:3px;background:#162033;box-shadow:inset 0 0 0 1px #24314b}
+.fg i.w{background:linear-gradient(180deg,#4be593,#1f9e5c);box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
+.fg i.l{background:linear-gradient(180deg,#ff7083,#c8344d);box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
+.fg i.n{background:rgba(255,182,39,.12);box-shadow:inset 0 0 0 2px var(--amber);animation:pipn 1.6s ease-in-out infinite}
+@keyframes pipn{50%{background:rgba(255,182,39,.34)}}
+.fgl{display:flex;justify-content:space-between;align-items:baseline;gap:4px;font-size:11px;letter-spacing:.06em;color:var(--mute);font-family:var(--display);white-space:nowrap}
+.fgl b{color:#dbe5f6;font-weight:700;font-size:12px}
+.fgl b.p{color:var(--good)}
+.fgrp.sh .fgl{overflow:visible}
+@media(max-width:700px){.strip{flex-wrap:wrap;gap:10px 8px}.fgrp{flex:0 0 calc(20% - 7px)!important}.fgrp.sh{flex-basis:calc(10% - 4px)!important}}
+@media(prefers-reduced-motion:reduce){.fg i.n{animation:none}}
+/* Draft on the website: choose a player, then click a glowing spot on the court */
+.dhint{min-height:52px;display:grid;place-items:center;text-align:center;padding:8px 14px;border-radius:12px;border:2px dashed #34445f;color:var(--mute);font-family:var(--display);font-weight:700;font-size:15px;letter-spacing:.06em;text-transform:uppercase;line-height:1.2}
+.dhint b{color:var(--text)}
+.dhint.on{border:2px solid var(--amber);color:var(--amber);background:rgba(255,182,39,.08);animation:dh 1.6s ease-in-out infinite}
+.dhint.on b{color:#fff}
+@keyframes dh{50%{box-shadow:0 0 22px rgba(255,182,39,.35)}}
+@media(prefers-reduced-motion:reduce){.dhint.on{animation:none}}
+.cardsnote{margin:14px 0 10px;font-size:13px;color:var(--mute);padding:10px 2px 0;border-top:1px solid #233049}
+.cards.dimset .pcard{opacity:.6}
+.cards.dimset .pcard:hover{opacity:.8}
 .hist{max-height:330px;overflow-y:auto}
 /* ---- trade ---- */
 .trtab{display:grid;gap:6px}
@@ -809,6 +844,27 @@ input[type=range].mins::-moz-range-thumb{width:14px;height:14px;border-radius:50
 .shcc svg{background:var(--cc-bg,transparent);border-radius:10px}
 body[data-frame] .spot.filled,body[data-frame] .starter,body[data-frame] .pcard{border-color:var(--frm)}
 
+/* ===== website extras: Google Play button, footer ===== */
+.playcta:empty{display:none}
+.gplay{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:6px 16px 6px 12px;border-radius:10px;background:#05070c;border:1px solid #3a4a68;color:#eef2fa;text-decoration:none;font-family:var(--display);line-height:1;transition:border-color .15s,transform .15s}
+.gplay:hover{border-color:var(--amber);transform:translateY(-1px)}
+.gplay svg{width:22px;height:22px;flex:none}
+.gplay small{display:block;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#a9b4cc;font-weight:600}
+.gplay b{display:block;font-size:19px;font-weight:700;letter-spacing:.02em}
+.gplay.soon{cursor:default;opacity:.85}.gplay.soon:hover{transform:none;border-color:#3a4a68}
+#top .gplay{min-height:36px;padding:4px 12px 4px 9px}#top .gplay b{font-size:15px}#top .gplay small{font-size:8.5px}#top .gplay svg{width:18px;height:18px}
+.herocta{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;margin-top:20px}
+.herocta .note{margin:0}
+.cl .lncourt .court,.cl .lncourt .bench{max-width:460px;margin-left:auto;margin-right:auto}
+#foot{max-width:1240px;margin:40px auto 0;padding:28px 20px 36px;border-top:1px solid #1e2a40;display:grid;grid-template-columns:1fr auto;gap:14px 30px;color:var(--mute);font-size:14px}
+#foot .logo{font-size:20px;cursor:default}#foot .logo svg{width:22px;height:22px}
+#foot .ftl p{margin-top:8px;color:var(--mute);font-weight:400;font-size:14px;max-width:460px;line-height:1.5}
+#foot .ftn{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;justify-content:flex-end}
+#foot .ftn a{color:#cfdaf0;text-decoration:none}#foot .ftn a:hover{color:var(--amber)}
+#foot .ftd{grid-column:1/-1;font-size:12px;color:#6f7c99;line-height:1.5}
+body.ingame #foot,body.app #foot,body.app .playcta,body.app .herocta{display:none}
+@media(max-width:760px){#foot{grid-template-columns:1fr}#foot .ftn{justify-content:flex-start}#top .playcta{display:none}}
+
 /* ===== phone layer ===== */
 .dbar,.mini{display:none}
 @media(max-width:700px){
@@ -835,7 +891,7 @@ body[data-frame] .spot.filled,body[data-frame] .starter,body[data-frame] .pcard{
   .stage{display:block}
   .stage .actions{flex-direction:row;flex-wrap:wrap;min-width:0;margin-top:10px}
   .stage .actions .btn{flex:1 1 40%;width:auto;min-height:44px}
-  .stage .actions [data-a="confirm"]{display:none}
+  .stage .actions [data-a="confirm"],.stage .actions .dhint{display:none}
   .cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
   .pcard .hd{padding:6px 8px;font-size:12px}
   .pcard .hd .ovr{font-size:18px!important}
@@ -897,10 +953,17 @@ body[data-frame] .spot.filled,body[data-frame] .starter,body[data-frame] .pcard{
 <div id="top">
   <div class="logo" data-a="home"><svg viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="11" fill="none" stroke="#ffb627" stroke-width="2"/><path d="M13 2v22M2 13h22M5 5c5 5 5 11 0 16M21 5c-5 5-5 11 0 16" fill="none" stroke="#ffb627" stroke-width="1.4"/></svg>PERFECT <span>SEASON</span></div>
   <div class="sp"></div>
+  <span class="playcta" id="playTop"></span>
   <button class="btn sm" data-a="rules">Rules</button>
   <div class="acct" id="acct">Guest</div>
 </div>
 <div id="app"><div class="loading">Loading player database…</div></div>
+<footer id="foot">
+  <div class="ftl"><div class="logo"><svg viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="11" fill="none" stroke="#ffb627" stroke-width="2"/><path d="M13 2v22M2 13h22M5 5c5 5 5 11 0 16M21 5c-5 5-5 11 0 16" fill="none" stroke="#ffb627" stroke-width="1.4"/></svg>PERFECT <span>SEASON</span></div>
+    <p>Draft 10 players from basketball history and coach them to a perfect season. Free on the web and on Android.</p></div>
+  <nav class="ftn" aria-label="Footer"><span id="playFoot"></span><a href="privacy.html">Privacy policy</a><a href="privacy.html#delete">Delete my account</a><a href="mailto:perfectseasongames@gmail.com">Contact</a></nav>
+  <p class="ftd">&copy; 2026 Perfect Season. An independent fan game, not affiliated with or endorsed by the NBA, EuroLeague or any team. Team and player names are used only to describe historical statistics.</p>
+</footer>
 <script src="engine.js"></script>
 <script src="league.js"></script>
 <script src="core.js"></script>

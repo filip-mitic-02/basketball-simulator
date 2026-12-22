@@ -529,7 +529,7 @@
         S.run = 'draft'; S.stored = null; go('draft');
       } else if (st.stage === 'prep') {
         S.user = E.userTeam(D.picks, S.teamName); S.plan = E.defaultPlan(S.user, RL());
-        if (st.plan && Core.validPlan(st.plan, S.user.players.length, RL())) Object.assign(S.plan, Core.planOf(st.plan)); else if (APP) S.plan.starters = appBestFive(S.user.players);
+        if (st.plan && Core.validPlan(st.plan, S.user.players.length, RL())) Object.assign(S.plan, Core.planOf(st.plan)); else S.plan.starters = appBestFive(S.user.players);
         S.run = 'prep'; S.stored = null; go('prep');
       } else {
         // A game that was being coached when the app closed is finished the way the server would finish it: the moves made so far, then the staff.
@@ -575,6 +575,12 @@
     if (APP) return n < MIN_POOL ? '<b class="warn">Widen the range (at least ' + MIN_POOL + ' needed).</b>' : '';
     return `${n} team-seasons in the pool. ` + (n < MIN_POOL ? '<b class="warn">Widen the range (at least ' + MIN_POOL + ' needed).</b> ' : '') + (lim ? 'Before 1974 the database has no blocks, steals or turnovers, so those players have limited stats.' : S.comp === 'el' && S.from < 2016 ? 'Before 2016 a season is about 20 games (group stage and Top 16), so older ratings are estimated a little more cautiously. Players who changed clubs mid-season are left out.' : 'Full statistics for every player.');
   }
+  // Google Play button for the website. PLAY_LIVE stays false until the app is public on Google Play.
+  const PLAY_LIVE = false, PLAY_URL = 'https://play.google.com/store/apps/details?id=com.filipmitic.perfectseason';
+  const IC_PHONE = '<svg viewBox="0 0 24 24" fill="none" stroke="#ffb627" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.500"/><path d="M12 7v7M9 11l3 3 3-3M10.500 18.500h3"/></svg>';
+  const playBtn = () => PLAY_LIVE ? `<a class="gplay" href="${PLAY_URL}" target="_blank" rel="noopener">${IC_PHONE}<span><small>Get it on</small><b>Google Play</b></span></a>`
+    : `<span class="gplay soon" title="The Android app is coming soon">${IC_PHONE}<span><small>Coming soon to</small><b>Google Play</b></span></span>`;
+  if (!APP) { const t = document.getElementById('playTop'), f = document.getElementById('playFoot'); if (t) t.innerHTML = playBtn(); if (f) f.innerHTML = playBtn(); }
   SCREENS.menu = () => {
     if (APP) return appMenu();
     const runs = (S.runs || []).filter(r => (r.comp || 'nba') === S.comp);
@@ -585,6 +591,7 @@
       <div>
         <h1>Draft <em>10</em>.<br>Coach them to <em>${RL().games}-0</em>.</h1>
         <p>Spin a team and a season, pick one player from that roster, and fill two spots at every position. Then coach the season game by game, quarter by quarter: substitutions, tempo, defense, timeouts. Then ${S.comp === 'el' ? 'the playoffs and the Final Four' : 'the playoffs'}.</p>
+        <div class="herocta">${playBtn()}<span class="note">Free to play here in your browser${PLAY_LIVE ? ' or on your Android phone' : ''}.</span></div>
       </div>
       <div class="board">
         <div class="muted" style="font-family:var(--display);letter-spacing:.14em;text-transform:uppercase">The target</div>
@@ -779,7 +786,7 @@
   function spotHtml(pos, p, st, ghost, bench, pi) {
     // st: '' | 'ok' (can be placed here) | 'lock' (selected player cannot play here) | 'pick' (chosen target)
     const vis = !S.hard || S.revealed;
-    const act = st === 'mvok' ? `data-a="mvto" data-v="${pos}" data-k="${bench ? 1 : 0}"` : st === 'ok' || st === 'pick' ? `data-a="${APP ? 'pickat' : 'place'}" data-v="${pos}" data-k="${bench ? 1 : 0}"` : 'disabled';
+    const act = st === 'mvok' ? `data-a="mvto" data-v="${pos}" data-k="${bench ? 1 : 0}"` : st === 'ok' || st === 'pick' ? `data-a="pickat" data-v="${pos}" data-k="${bench ? 1 : 0}"` : 'disabled';
     const tag = bench ? 'onbench' : 'oncourt', sz = bench ? 54 : 64;
     const pos0 = bench ? '' : `style="left:${SPOT[pos][0]}%;top:${SPOT[pos][1]}%"`;
     const lab = (pl, who) => `<span class="pp"><span class="pl">${pl}</span>${who && vis ? `<span class="ovr ${ovrCls(dp(who))}">${dp(who)}</span>` : ''}</span>`;
@@ -899,14 +906,20 @@
     const t = D.phase === 'choose' ? D.cur : D.reel;
     const reel = `<div class="reelbox ${D.phase === 'spinning' ? 'spin' : ''} ${D.landed ? 'land' : ''} ${D.fx ? 'fx' : ''}" id="reelbox" style="${t ? clubStyle(t.tm) : ''}"><div id="reelC">${t ? crest(t.tm, 54) : ''}</div><div class="t"><small>Team</small><div class="v ${t ? nameLen(t.name) : ''}" id="reelT">${t ? esc(t.name) : 'Spin to start'}</div></div><div class="y led num" id="reelY">${t ? t.season : '----'}</div></div>`;
     const acts = D.phase === 'choose'
-      ? `<div class="actions"><button class="btn pri" data-a="confirm" ${D.sel == null ? 'disabled' : ''}>Draft player</button>
+      ? `<div class="actions"><div class="dhint ${D.sel == null ? '' : 'on'}">${D.sel == null ? 'Choose a player below' : `Click a glowing spot on the court for <b>${esc(shortName(D.cur.players[D.sel].name))}</b>`}</div>
          <button class="btn ghost" data-a="respin" ${D.skips <= 0 ? 'disabled' : ''}>Re-spin &middot; ${D.skips} left</button>
          ${D.skips <= 0 && (D.bonus || 0) < Core.MAX_BONUS_SPINS ? '<button class="btn sm" data-a="bonusspin">+1 re-spin &middot; watch an ad</button>' : ''}
          ${S.hard ? `<button class="btn sm" data-a="scout" ${(D.scouts <= 0 || D.scoutedId === D.cur.id) ? 'disabled' : ''}>Scout this roll &middot; ${D.scouts} left</button>` : ''}</div>`
       : D.phase === 'idle' ? `<div class="actions"><button class="btn pri" data-a="spin">Spin</button><button class="btn ghost" disabled>Re-spin &middot; ${D.skips} left</button></div>`
         : '<div class="actions"><div class="spinlbl">Spinning<span>.</span><span>.</span><span>.</span></div></div>';
     let cards = '';
-    if (D.phase === 'choose') cards = `<div class="eyebrow">${D.cur.season} ${esc(D.cur.name)} &middot; choose one player</div><div class="cards">${rosterOrder(D).map(i => playerCard(D.cur.players[i], i)).join('')}</div>`;
+    if (D.phase === 'choose') {
+      // Players who can be drafted first; the ones whose positions are already full (or who are on your team) below them.
+      const ok = [], no = [];
+      rosterOrder(D).forEach(i => { const p = D.cur.players[i]; (!D.picks.some(x => x.name === p.name) && E.canAdd(D.picks, p) ? ok : no).push(playerCard(p, i)); });
+      const note = no.length ? `<div class="plnote cardsnote">${ok.length ? 'Not available' : 'No one on this roster fits your team'}. Each position takes exactly two players, so a player whose positions are already full cannot be drafted.${!ok.length && D.skips > 0 ? ' Use a re-spin.' : ''}</div>` : '';
+      cards = `<div class="eyebrow">${D.cur.season} ${esc(D.cur.name)} &middot; choose one player</div><div class="cards">${ok.join('')}</div>${note}${no.length ? `<div class="cards dimset">${no.join('')}</div>` : ''}`;
+    }
     else if (D.phase === 'idle') cards = '<p class="note">Spin to get a random team and season, then pick one player from that roster.</p>';
     return `<div class="row" style="justify-content:space-between;margin-bottom:12px"><h2 style="font-size:36px">Draft &middot; pick ${Math.min(D.round + 1, 10)} of 10</h2>
       <div class="row"><span class="pill">${S.hard ? 'Hard' : 'Normal'}</span><span class="pill">${eraLabel()}</span></div></div>
@@ -1187,6 +1200,18 @@
     else if (ka >= 0) on[ka] = b; else on[kb] = a;
     return true;
   }
+  // Starting five on the court and the bench under it: tap (or click) two players to swap them, or drag one onto the other.
+  function lineupCourt() {
+    const P = S.user.players, plan = S.plan;
+    const sel = S.lsel, on = plan.starters, bench = P.map((_, i) => i).filter(i => !on.includes(i));
+    const st = i => sel == null ? '' : i === sel ? 'mv' : (on.includes(i) !== on.includes(sel) || on.includes(i)) ? 'swap' : 'other';
+    const spot = (i, k) => { const p = P[i], b = k == null;
+      return `<button class="spot filled ${b ? 'onbench' : 'oncourt'} ${st(i)}" ${b ? '' : `style="left:${SPOT[E.POS[k]][0]}%;top:${SPOT[E.POS[k]][1]}%"`} data-a="lnsel" data-i="${i}" data-drag="ln:${i}" data-drop="ln:${i}" aria-label="${esc(p.name)}">${avatar(p.name, p.fromTm, b ? 54 : 64, dp(p), p.pos, p.fromSeason)}<span class="nm">${esc(shortName(p.name))}</span><span class="pp"><span class="pl">${esc(p.slot)}</span><span class="ovr ${ovrCls(dp(p))}">${dp(p)}</span></span>${injOf(i) ? '<span class="lninj">Out ' + injOf(i) + '</span>' : ''}</button>`; };
+    const tap = APP ? 'Tap' : 'Click', hint = sel == null ? `${tap} a player, then the player he should swap with. You can also drag one onto the other.` : `<b>${esc(P[sel].name)}</b> selected. ${tap} a glowing player to swap them, or ${tap.toLowerCase()} him again to cancel.`;
+    return `<div class="panel courtp lncourt"><div class="eyebrow">Starting five</div><div class="court">${COURT_SVG}${on.map((i, k) => spot(i, k)).join('')}</div>
+        <div class="bench-h"><span>Bench</span></div><div class="bench lnbench">${bench.map(i => `<div class="bslot">${spot(i, null)}</div>`).join('')}</div>
+        <div class="note courthint">${hint}</div></div>`;
+  }
   function appCoach(prep) {
     const P = S.user.players, plan = S.plan, tot = plan.mins.reduce((a, b) => a + b, 0), F = fitOf(), tab = S.ctab || 'lineup';
     const rep = Report.analyze(P, S.pool, poolKey());
@@ -1194,14 +1219,7 @@
     const seg = `<div class="seg cp-tabs">${[['lineup', 'Lineup'], ['minutes', 'Minutes'], ['tactics', 'Tactics'], ['report', 'Report']].map(([k, n]) => `<button class="${tab === k ? 'on' : ''}" data-a="ctab" data-v="${k}">${n}</button>`).join('')}</div>`;
     let body = '';
     if (tab === 'lineup' && S.lview === 'court') {
-      const sel = S.lsel, on = plan.starters, bench = P.map((_, i) => i).filter(i => !on.includes(i));
-      const st = i => sel == null ? '' : i === sel ? 'mv' : (on.includes(i) !== on.includes(sel) || on.includes(i)) ? 'swap' : 'other';
-      const spot = (i, k) => { const p = P[i], b = k == null;
-        return `<button class="spot filled ${b ? 'onbench' : 'oncourt'} ${st(i)}" ${b ? '' : `style="left:${SPOT[E.POS[k]][0]}%;top:${SPOT[E.POS[k]][1]}%"`} data-a="lnsel" data-i="${i}" data-drag="ln:${i}" data-drop="ln:${i}" aria-label="${esc(p.name)}">${avatar(p.name, p.fromTm, b ? 54 : 64, dp(p), p.pos, p.fromSeason)}<span class="nm">${esc(shortName(p.name))}</span><span class="pp"><span class="pl">${esc(p.slot)}</span><span class="ovr ${ovrCls(dp(p))}">${dp(p)}</span></span>${injOf(i) ? '<span class="lninj">Out ' + injOf(i) + '</span>' : ''}</button>`; };
-      const hint = sel == null ? 'Tap a player, then the player he should swap with. You can also drag one onto the other.' : `<b>${esc(P[sel].name)}</b> selected. Tap a glowing player to swap them, or tap him again to cancel.`;
-      body = `${lviewSeg()}<div class="panel courtp lncourt"><div class="eyebrow">Starting five</div><div class="court">${COURT_SVG}${on.map((i, k) => spot(i, k)).join('')}</div>
-        <div class="bench-h"><span>Bench</span></div><div class="bench lnbench">${bench.map(i => `<div class="bslot">${spot(i, null)}</div>`).join('')}</div>
-        <div class="note courthint">${hint}</div></div>`;
+      body = `${lviewSeg()}${lineupCourt()}`;
     } else if (tab === 'lineup') {
       const five = plan.starters.map((pi, k) => {
         const p = P[pi];
@@ -1256,11 +1274,6 @@
   const recMissing = F => F && ['tempo', 'off', 'def'].some(g => F.best[g] && S.plan[g] !== F.best[g]);
   function coachPanel() {
     const P = S.user.players, plan = S.plan, tot = plan.mins.reduce((a, b) => a + b, 0);
-    const five = plan.starters.map((pi, k) => {
-      const p = P[pi];
-      return `<div class="starter"><div class="sl">${esc(p.slot)}</div><div class="sw">${crest(p.fromTm, 30)}<div><b>${esc(p.name)}</b><span>${p.fromSeason} ${esc(p.fromTm)}</span>${traitBadge(p)}${injOf(pi) ? '<span class="inj">Out ' + injOf(pi) + '</span>' : ''}</div><div class="ovr ${ovrCls(dp(p))}" style="margin-left:auto">${dp(p)}</div></div>
-        <select data-a="starter" data-k="${k}" aria-label="Starter ${k + 1}">${P.map((q, i) => `<option value="${i}" ${pi === i ? 'selected' : ''}>${esc(q.name)} (${esc(q.slot)})${injOf(i) ? ' - OUT' : ''}</option>`).join('')}</select></div>`;
-    }).join('');
     const rows = P.map((p, i) => `<tr><td><div class="rn">${crest(p.fromTm, 20)}<div><b>${esc(sn(p.name))}</b><span>${p.fromSeason} ${esc(p.fromTm)}</span>${traitBadge(p)}${honBadges(p, 2)}${injOf(i) ? '<span class="inj">Out ' + injOf(i) + '</span>' : ''}</div></div></td>
       <td><span class="pill">${esc(p.slot)}</span></td><td class="r"><span class="ovr ${ovrCls(dp(p))}" style="font-size:20px">${dp(p)}</span></td>
       <td class="r num">${dec(p.ppg)}</td><td class="r num">${dec(p.rpg)}</td><td class="r num">${dec(p.apg)}</td>
@@ -1269,7 +1282,7 @@
     const recBar = F ? `<div class="recbar"><div><b>Tactics that fit your roster</b><span>${F.best.off || F.best.def ? 'The green-framed options are the ones this roster is built for. They update when you change minutes or starters.' : 'No tactic stands out for this roster right now. Balanced and Man are a safe choice. This updates when you change minutes or starters.'}</span></div>${F.best.off || F.best.def ? `<button class="btn sm pri" data-a="applyrec" ${recMissing(F) ? '' : 'disabled'}>${recMissing(F) ? 'Apply recommended' : 'Applied'}</button>` : ''}</div>` : '';
     return `<div class="coach-grid">
       <div class="cl">
-        <div class="panel"><div class="eyebrow">Starting five</div><div class="five">${five}</div></div>
+        ${lineupCourt()}
         <div class="panel" style="margin-top:16px"><div class="eyebrow">Rotation and minutes</div>
           <div class="tw"><table class="rot-t"><tr><th>Player</th><th>Slot</th><th class="r">OVR</th><th class="r">PTS</th><th class="r">REB</th><th class="r">AST</th><th>Target minutes</th></tr>${rows}</table></div>
           <div class="mtotal ${tot === RL().mins ? 'ok' : tot > RL().mins ? 'over' : ''}"><span>Total target minutes</span><b class="num"><span id="mtot">${tot}</span> / ${RL().mins}</b></div>
@@ -1317,8 +1330,11 @@
     const L = S.L, N = L.R.games, cur = L.userGames.length; let h = '';
     for (let g0 = 0; g0 < N; g0 += 10) {
       let c = '';
-      for (let i = g0; i < Math.min(N, g0 + 10); i++) { const g = L.userGames[i]; c += `<i class="${g ? (g.win ? 'w' : 'l') : (i === cur ? 'n' : '')}" title="${g ? 'Game ' + (i + 1) + ': ' + (g.win ? 'W' : 'L') + ' ' + g.us + '-' + g.them : 'Game ' + (i + 1)}"></i>`; }
-      h += `<div class="fgrp"><div class="fgl">${g0 + 1}&ndash;${Math.min(N, g0 + 10)}</div><div class="fg">${c}</div></div>`;
+      let w = 0, l = 0; const n = Math.min(N, g0 + 10) - g0;
+      for (let i = g0; i < g0 + n; i++) { const g = L.userGames[i]; if (g) g.win ? w++ : l++; c += `<i class="${g ? (g.win ? 'w' : 'l') : (i === cur ? 'n' : '')}" title="${g ? 'Game ' + (i + 1) + ': ' + (g.win ? 'W' : 'L') + ' ' + g.us + '-' + g.them : 'Game ' + (i + 1)}"></i>`; }
+      // Ten games per block, with the block's record under it once games are played (a perfect block is green).
+      const rec = w + l && n >= 5 ? `<b class="${l === 0 && w === n ? 'p' : ''}">${w}-${l}</b>` : '';
+      h += `<div class="fgrp ${n < 5 ? 'sh' : ''}" style="flex:${n} 1 0"><div class="fg">${c}</div><div class="fgl"><span>${g0 + 1}&ndash;${g0 + n}</span>${rec}</div></div>`;
     }
     return `<div class="strip">${h}</div>`;
   }
@@ -1437,8 +1453,8 @@
       const out = P[T.give], poss = Core.tradePositions(S.SE, T.give), locks = Core.tradeLocks(S.SE, T.give);
       if (T.pos != null && !poss.includes(T.pos)) T.pos = null;
       const offs = T.pos != null ? Core.tradeOffers(S.SE, T.give, T.pos) : [];
-      const pbar = `<div class="eyebrow" style="margin-top:22px">Which position do you want back?</div><p class="note" style="margin-bottom:10px">Any position is allowed. ${locks.length ? esc(out.name) + ' is your only natural ' + locks.join('/') + ', so he can only be swapped for another natural ' + locks.join('/') + '.' : 'Your roster keeps a natural player at every position it has now.'} Greyed out: nobody suitable is available.</p><div class="posbar">${['PG', 'SG', 'SF', 'PF', 'C'].map(x => `<button class="posb ${T.pos === x ? 'on' : ''}" data-a="tpos" data-p="${x}" ${poss.includes(x) ? '' : 'disabled'}>${x}</button>`).join('')}</div>`;
-      offers = T.pos == null ? pbar : pbar + (offs.length ? `<div class="eyebrow" style="margin-top:22px">Offers at ${T.pos} for ${esc(out.name)}</div><p class="note" style="margin-bottom:10px">Three players of similar quality from your era. The small numbers show the difference from ${esc(out.name.split(' ').slice(-1)[0])}: green is better, red is worse.</p><div class="tcards">${offs.map((p, i) => tradeCard(p, i, out)).join('')}</div>` : `<p class="note" style="margin-top:16px">Nobody on the market is close enough to ${esc(out.name)}. Pick someone else.</p>`);
+      const pbar = `<div class="eyebrow" id="trPos" style="margin-top:22px">Which position do you want back?</div><p class="note" style="margin-bottom:10px">Any position is allowed. ${locks.length ? esc(out.name) + ' is your only natural ' + locks.join('/') + ', so he can only be swapped for another natural ' + locks.join('/') + '.' : 'Your roster keeps a natural player at every position it has now.'} Greyed out: nobody suitable is available.</p><div class="posbar">${['PG', 'SG', 'SF', 'PF', 'C'].map(x => `<button class="posb ${T.pos === x ? 'on' : ''}" data-a="tpos" data-p="${x}" ${poss.includes(x) ? '' : 'disabled'}>${x}</button>`).join('')}</div>`;
+      offers = T.pos == null ? pbar : pbar + (offs.length ? `<div class="eyebrow" id="trOff" style="margin-top:22px">Offers at ${T.pos} for ${esc(out.name)}</div><p class="note" style="margin-bottom:10px">Three players of similar quality from your era. The small numbers show the difference from ${esc(out.name.split(' ').slice(-1)[0])}: green is better, red is worse.</p><div class="tcards">${offs.map((p, i) => tradeCard(p, i, out)).join('')}</div>` : `<p class="note" style="margin-top:16px">Nobody on the market is close enough to ${esc(out.name)}. Pick someone else.</p>`);
     }
     return `<div class="row" style="justify-content:space-between;margin-bottom:6px"><h2 style="font-size:36px">Trade</h2><button class="btn pri" data-a="tback">Back</button></div>
       <p class="note" style="margin-bottom:14px">Trades left: <b>${st.left}</b> &middot; deadline: game ${st.lastGame} (you have played ${st.played}). Pick the player to give up, the position you want back, then one of three offers. A trade cannot be undone.</p>
@@ -1576,23 +1592,23 @@
     const G = Math.max(1, r.w + r.l), champ = L.phase === 'champion', pw0 = (L.poGames || []).filter(g => g.win).length, pl0 = (L.poGames || []).filter(g => !g.win).length;
     if (!S.saved) {
       S.saved = true; persist(); const endRun = S.run; S.run = null; S.resume = null;
-      // App: the series that ended the season comes first; the XP and coin reveal waits until it is closed.
-      const last = APP ? lastSeries(L) : null;
+      // The series that ended the season comes first; the XP and coin reveal waits until it is closed (app and website).
+      const last = lastSeries(L);
       const gate = last ? new Promise(res => { S.seriesGate = res; }) : Promise.resolve();
       // The result screen stays hidden behind the last series card and the rewards overlay, so the outcome is not given away.
-      if (APP && (last || S.acct)) { document.body.classList.add('endveil'); if (!S.acct) gate.then(() => document.body.classList.remove('endveil')); }
+      if (last || S.acct) { document.body.classList.add('endveil'); if (!S.acct) gate.then(() => document.body.classList.remove('endveil')); }
       if (window.Ads && Ads.warm) Ads.warm();
       S.xpClosed = false;
-      if (!(APP && S.acct)) gate.then(() => sharePrepSoon(1500));
+      if (!S.acct) gate.then(() => sharePrepSoon(1500));
       if (last) setTimeout(() => { closeModal(); document.body.insertAdjacentHTML('beforeend', seriesCard(L, last.s, last.ri, last.kind, '', 'seriesok')); }, 0);
       if (champ) gate.then(() => setTimeout(() => { try { celebrate(); } catch (e) { } }, 200));
-      if (APP && S.acct) gate.then(() => xpOv(S.verdict ? verdictRw(S.verdict) : null, `<div class="xpc"><div class="xpk">${esc(S.teamName)}</div><div class="xprec led num">${r.w}&ndash;${r.l}</div><h2 class="xpres ${champ ? 'champ' : ''}">${esc(champ ? 'Champions' : res.replace('Eliminated: ', 'Eliminated in the '))}</h2><div class="xpk">${champ ? 'Playoff record ' + pw0 + '-' + pl0 : L.userInPlayoffs ? 'Playoff record ' + pw0 + '-' + pl0 : 'Finished ' + seedOf(L) + ' in the conference'}</div><button class="btn pri xpgo" data-a="xpnext">Continue</button></div>`));
+      if (S.acct) gate.then(() => xpOv(S.verdict ? verdictRw(S.verdict) : null, `<div class="xpc"><div class="xpk">${esc(S.teamName)}</div><div class="xprec led num">${r.w}&ndash;${r.l}</div><h2 class="xpres ${champ ? 'champ' : ''}">${esc(champ ? 'Champions' : res.replace('Eliminated: ', 'Eliminated in the '))}</h2><div class="xpk">${champ ? 'Playoff record ' + pw0 + '-' + pl0 : L.userInPlayoffs ? 'Playoff record ' + pw0 + '-' + pl0 : 'Finished ' + seedOf(L) + ' in the conference'}</div><button class="btn pri xpgo" data-a="xpnext">Continue</button></div>`));
       const runId = S.D && S.D.id;
       submitRun().then(v => {
         S.verdict = v;
         if (v.state === 'error') { /* the finished season stays on the phone until it is sent */ }
         else if (endRun && !S.run) { if (runId) dropDone(runId); else clearRun(); }
-        if (APP && S.acct) gate.then(() => xpOv(verdictRw(v)));
+        if (S.acct) gate.then(() => xpOv(verdictRw(v)));
         showVerdict(v);
         // In the app the ad waits until the rewards overlay is closed; if it was closed before the server answered, it comes now.
         if (v.state === 'saved' || v.state === 'guest') { if (APP && v.reward && !S.xpClosed) S.pendingAd = true; else setTimeout(() => window.Ads && Ads.interstitial(), 1200); }
@@ -1626,6 +1642,7 @@
   };
 
   // Android app: full-screen XP and coin reveal right after the season is saved; the result screen is behind it.
+  function scrollToEl(id) { const el = document.getElementById(id); if (el) { const y = el.getBoundingClientRect().top + window.scrollY - 90; window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' }); } }
   function xpDone() {
     window.scrollTo(0, 0); S.xpClosed = true; document.body.classList.remove('endveil');
     if (S.pendingAd) { S.pendingAd = false; setTimeout(() => window.Ads && Ads.interstitial(), 250); }
@@ -2743,7 +2760,7 @@
     sel(d) {
       const D = S.D, p = D.cur.players[+d.i]; if (D.picks.some(x => x.name === p.name) || !E.canAdd(D.picks, p)) return;
       D.mv = null; D.sel = +d.i; const fp = fitPositions(p), main = String(p.elig || p.pos || '').split(',')[0];
-      D.selPos = APP ? null : fp.includes(main) ? main : fp[0]; render();
+      D.selPos = null; D.selSlot = null; render();
     },
     startplace() { const D = S.D; if (D.sel == null || D.phase !== 'choose') return; D.placing = true; render(); },
     cancelplace() { S.D.placing = false; render(); },
@@ -2791,7 +2808,7 @@
       if (!spun) { D.phase = 'idle'; D.reel = null; }
       if (D.round >= 10) {
         S.revealed = true; S.seed = D.id ? seed : newSeed();
-        S.user = E.userTeam(D.picks, S.teamName); S.plan = E.defaultPlan(S.user, RL()); if (APP) S.plan.starters = (D.arranged && courtFive(D)) || appBestFive(S.user.players);
+        S.user = E.userTeam(D.picks, S.teamName); S.plan = E.defaultPlan(S.user, RL()); S.plan.starters = (D.arranged && courtFive(D)) || appBestFive(S.user.players);
         S.run = 'prep'; go('prep');
       } else render();
     },
@@ -2827,8 +2844,9 @@
     },
     gotrade() { S.tr = { give: null }; go('trade'); },
     tback() { S.tr = null; go('hub'); },
-    tgive(d) { S.tr = { give: +d.i, pos: null }; render(); if (APP) window.scrollTo(0, 0); },
-    tpos(d) { S.tr.pos = d.p; render(); if (APP) window.scrollTo(0, 0); },
+    // Website: the next step is further down the page, so it scrolls into view.
+    tgive(d) { S.tr = { give: +d.i, pos: null }; render(); if (APP) window.scrollTo(0, 0); else scrollToEl('trPos'); },
+    tpos(d) { S.tr.pos = d.p; render(); if (APP) window.scrollTo(0, 0); else scrollToEl('trOff'); },
     tstep(d) { if (d.v === '1') S.tr = { give: null, pos: null }; else S.tr.pos = null; render(); window.scrollTo(0, 0); },
     toffer(d) {
       const out = S.user.players[S.tr.give], np = Core.tradeOffers(S.SE, S.tr.give, S.tr.pos)[+d.i], vis = !S.hard || S.revealed;
