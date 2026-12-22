@@ -679,10 +679,13 @@ input[type=range].mins::-moz-range-thumb{width:14px;height:14px;border-radius:50
 .fg i.l{background:linear-gradient(180deg,#ff7083,#c8344d);box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
 .fg i.n{background:rgba(255,182,39,.12);box-shadow:inset 0 0 0 2px var(--amber);animation:pipn 1.6s ease-in-out infinite}
 @keyframes pipn{50%{background:rgba(255,182,39,.34)}}
-.fgl{display:flex;justify-content:space-between;align-items:baseline;gap:4px;font-size:11px;letter-spacing:.06em;color:var(--mute);font-family:var(--display);white-space:nowrap}
-.fgl b{color:#dbe5f6;font-weight:700;font-size:12px}
-.fgl b.p{color:var(--good)}
-.fgrp.sh .fgl{overflow:visible}
+.fgl{display:flex;flex-direction:column;align-items:center;gap:1px;font-family:var(--display);white-space:nowrap;line-height:1.1}
+.fgl b{font-size:15px;font-weight:800;color:#dbe5f6;letter-spacing:.02em}
+.fgl b.p{color:var(--good);text-shadow:0 0 12px rgba(54,209,122,.45)}
+.fgl b.u{color:#9fe7bd}
+.fgl b.e{visibility:hidden}
+.fgl span{font-size:10px;letter-spacing:.08em;color:#6f7c99}
+.fgrp.sh .fgl b{font-size:13px}
 @media(max-width:700px){.strip{flex-wrap:wrap;gap:10px 8px}.fgrp{flex:0 0 calc(20% - 7px)!important}.fgrp.sh{flex-basis:calc(10% - 4px)!important}}
 @media(prefers-reduced-motion:reduce){.fg i.n{animation:none}}
 /* Draft on the website: choose a player, then click a glowing spot on the court */
@@ -846,15 +849,15 @@ body[data-frame] .spot.filled,body[data-frame] .starter,body[data-frame] .pcard{
 
 /* ===== website extras: Google Play button, footer ===== */
 .playcta:empty{display:none}
-.gplay{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:6px 16px 6px 12px;border-radius:10px;background:#05070c;border:1px solid #3a4a68;color:#eef2fa;text-decoration:none;font-family:var(--display);line-height:1;transition:border-color .15s,transform .15s}
-.gplay:hover{border-color:var(--amber);transform:translateY(-1px)}
-.gplay svg{width:22px;height:22px;flex:none}
-.gplay small{display:block;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#a9b4cc;font-weight:600}
-.gplay b{display:block;font-size:19px;font-weight:700;letter-spacing:.02em}
-.gplay.soon{cursor:default;opacity:.85}.gplay.soon:hover{transform:none;border-color:#3a4a68}
-#top .gplay{min-height:36px;padding:4px 12px 4px 9px}#top .gplay b{font-size:15px}#top .gplay small{font-size:8.5px}#top .gplay svg{width:18px;height:18px}
-.herocta{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;margin-top:20px}
-.herocta .note{margin:0}
+.gplay{position:relative;display:inline-flex;align-items:center;gap:9px;height:44px;padding:0 14px 0 11px;border-radius:9px;background:#000;border:1px solid #a6a6a6;color:#fff;text-decoration:none;font-family:'Barlow',system-ui,sans-serif;line-height:1;transition:transform .15s,box-shadow .15s}
+a.gplay:hover{transform:translateY(-1px);box-shadow:0 6px 18px rgba(0,0,0,.45)}
+.gplay .gpl{width:24px;height:26px;flex:none}
+.gplay .gpt{display:flex;flex-direction:column;gap:2px}
+.gplay small{font-size:9px;font-weight:500;letter-spacing:.06em}
+.gplay b{font-size:19px;font-weight:500;letter-spacing:-.01em;font-family:'Product Sans','Barlow',system-ui,sans-serif}
+.gplay.soon{cursor:default}
+.gsoon{position:absolute;top:-8px;right:-8px;font-style:normal;font-family:var(--display);font-weight:800;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#121212;background:var(--amber);padding:2px 7px;border-radius:999px;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+#top .gplay{height:38px;padding:0 12px 0 9px}#top .gplay b{font-size:16px}#top .gplay small{font-size:8px}#top .gplay .gpl{width:20px;height:22px}
 .cl .lncourt .court,.cl .lncourt .bench{max-width:460px;margin-left:auto;margin-right:auto}
 #foot{max-width:1240px;margin:40px auto 0;padding:28px 20px 36px;border-top:1px solid #1e2a40;display:grid;grid-template-columns:1fr auto;gap:14px 30px;color:var(--mute);font-size:14px}
 #foot .logo{font-size:20px;cursor:default}#foot .logo svg{width:22px;height:22px}
@@ -862,7 +865,7 @@ body[data-frame] .spot.filled,body[data-frame] .starter,body[data-frame] .pcard{
 #foot .ftn{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;justify-content:flex-end}
 #foot .ftn a{color:#cfdaf0;text-decoration:none}#foot .ftn a:hover{color:var(--amber)}
 #foot .ftd{grid-column:1/-1;font-size:12px;color:#6f7c99;line-height:1.5}
-body.ingame #foot,body.app #foot,body.app .playcta,body.app .herocta{display:none}
+body.ingame #foot,body.app #foot,body.app .playcta{display:none}
 @media(max-width:760px){#foot{grid-template-columns:1fr}#foot .ftn{justify-content:flex-start}#top .playcta{display:none}}
 
 /* ===== phone layer ===== */

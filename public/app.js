@@ -577,9 +577,14 @@
   }
   // Google Play button for the website. PLAY_LIVE stays false until the app is public on Google Play.
   const PLAY_LIVE = false, PLAY_URL = 'https://play.google.com/store/apps/details?id=com.filipmitic.perfectseason';
-  const IC_PHONE = '<svg viewBox="0 0 24 24" fill="none" stroke="#ffb627" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.500"/><path d="M12 7v7M9 11l3 3 3-3M10.500 18.500h3"/></svg>';
-  const playBtn = () => PLAY_LIVE ? `<a class="gplay" href="${PLAY_URL}" target="_blank" rel="noopener">${IC_PHONE}<span><small>Get it on</small><b>Google Play</b></span></a>`
-    : `<span class="gplay soon" title="The Android app is coming soon">${IC_PHONE}<span><small>Coming soon to</small><b>Google Play</b></span></span>`;
+  // The Google Play logo (four-colour triangle) in the standard black badge. Until the app is public the badge carries
+  // a "Coming soon" tag and is not a link; with PLAY_LIVE it links to the store listing.
+  const PLAY_LOGO = '<svg class="gpl" viewBox="0 0 40 44" aria-hidden="true"><path d="M2.2 1.3 23.6 22 2.2 42.7C1.5 42.2 1 41.3 1 40.2V3.8c0-1.1.5-2 1.2-2.5z" fill="#2196f3"/><path d="M2.2 1.3c.8-.5 1.9-.5 3 .1L30.4 15.6 23.6 22z" fill="#00d26a"/><path d="M2.2 42.7 23.6 22l6.8 6.4L5.2 42.6c-1.1.6-2.2.6-3 .1z" fill="#ff3d44"/><path d="m30.4 15.6 6.4 3.6c2.2 1.300 2.2 4.300 0 5.600l-6.4 3.600L23.6 22z" fill="#ffc400"/></svg>';
+  const playBtn = () => {
+    const inner = `${PLAY_LOGO}<span class="gpt"><small>GET IT ON</small><b>Google Play</b></span>`;
+    return PLAY_LIVE ? `<a class="gplay" href="${PLAY_URL}" target="_blank" rel="noopener" aria-label="Get it on Google Play">${inner}</a>`
+      : `<span class="gplay soon" title="The Android app is coming soon">${inner}<em class="gsoon">Coming soon</em></span>`;
+  };
   if (!APP) { const t = document.getElementById('playTop'), f = document.getElementById('playFoot'); if (t) t.innerHTML = playBtn(); if (f) f.innerHTML = playBtn(); }
   SCREENS.menu = () => {
     if (APP) return appMenu();
@@ -591,7 +596,6 @@
       <div>
         <h1>Draft <em>10</em>.<br>Coach them to <em>${RL().games}-0</em>.</h1>
         <p>Spin a team and a season, pick one player from that roster, and fill two spots at every position. Then coach the season game by game, quarter by quarter: substitutions, tempo, defense, timeouts. Then ${S.comp === 'el' ? 'the playoffs and the Final Four' : 'the playoffs'}.</p>
-        <div class="herocta">${playBtn()}<span class="note">Free to play here in your browser${PLAY_LIVE ? ' or on your Android phone' : ''}.</span></div>
       </div>
       <div class="board">
         <div class="muted" style="font-family:var(--display);letter-spacing:.14em;text-transform:uppercase">The target</div>
@@ -1333,8 +1337,8 @@
       let w = 0, l = 0; const n = Math.min(N, g0 + 10) - g0;
       for (let i = g0; i < g0 + n; i++) { const g = L.userGames[i]; if (g) g.win ? w++ : l++; c += `<i class="${g ? (g.win ? 'w' : 'l') : (i === cur ? 'n' : '')}" title="${g ? 'Game ' + (i + 1) + ': ' + (g.win ? 'W' : 'L') + ' ' + g.us + '-' + g.them : 'Game ' + (i + 1)}"></i>`; }
       // Ten games per block, with the block's record under it once games are played (a perfect block is green).
-      const rec = w + l && n >= 5 ? `<b class="${l === 0 && w === n ? 'p' : ''}">${w}-${l}</b>` : '';
-      h += `<div class="fgrp ${n < 5 ? 'sh' : ''}" style="flex:${n} 1 0"><div class="fg">${c}</div><div class="fgl"><span>${g0 + 1}&ndash;${g0 + n}</span>${rec}</div></div>`;
+      const rec = w + l ? `<b class="${l === 0 && w === n ? 'p' : l === 0 ? 'u' : ''}">${w}-${l}</b>` : '<b class="e">&ndash;</b>';
+      h += `<div class="fgrp ${n < 5 ? 'sh' : ''}" style="flex:${n} 1 0"><div class="fg">${c}</div><div class="fgl">${rec}<span>${g0 + 1}&ndash;${g0 + n}</span></div></div>`;
     }
     return `<div class="strip">${h}</div>`;
   }
@@ -1617,10 +1621,13 @@
     const margin = (r.pf - r.pa) / G, pw = (L.poGames || []).filter(g => g.win).length, pl = (L.poGames || []).filter(g => !g.win).length;
     const tile = (lb, v, sub, cls) => `<div class="kpi ${cls || ''}"><div class="kl">${lb}</div><div class="kv led num">${v}</div><div class="ks">${sub || ''}</div></div>`;
     const guestPrev = !S.acct ? PG.xpFor(Core.summarize(S.SE), L.R.games) : null;
+    // New game, share and save status: at the bottom in the app, right under the result on the website (no long scroll).
+    const acts = `<div class="panel endacts" ${APP ? '' : 'style="margin-top:14px;display:flex;gap:14px;align-items:center;flex-wrap:wrap"'}><button class="btn pri" data-a="newgame">New game</button><button class="btn" data-a="share">Share card</button><button class="btn" data-a="copy">Copy result</button><span class="note" id="saveInfo">${S.verdict ? SAVE_MSG[S.verdict.state] : S.acct && S.D && S.D.id ? 'Verifying and saving result...' : 'Playing as guest: this result is not saved. Sign in with Google to keep results and achievements.'}</span><button class="btn" data-a="resubmit" id="retryBtn" ${S.verdict && S.verdict.state === 'error' ? '' : 'hidden'}>Try again</button></div>`;
     return `<div class="final ${champ ? 'champ' : ''}">
         <div class="fh"><span>${esc(S.teamName)}</span><span>${S.hard ? 'Hard' : 'Normal'} &middot; ${eraLabel()}</span></div>
         <div class="fm"><div class="rec led num">${r.w}&ndash;${r.l}</div><div class="fr"><div class="frl">${champ ? 'League champions' : r.w === 0 ? '' : (L.userInPlayoffs ? 'Season over' : 'Season over')}</div><h2>${esc(champ ? 'Champion' : res.replace('Eliminated: ', 'Eliminated in the '))}</h2><div class="fs">${champ ? 'Playoff record ' + pw + '-' + pl : (L.userInPlayoffs ? 'Playoff record ' + pw + '-' + pl : 'Finished ' + seedOf(L) + ' in the conference')}</div></div></div>
       </div>
+      ${APP ? '' : acts}
       <div id="rewardBox" class="reward">${S.verdict ? (S.verdict.reward ? rewardHtml(S.verdict.reward, null) : S.acct ? '' : rewardHtml(null, guestPrev)) : rewardHtml(null, guestPrev)}</div>
       <div class="kpis">
         ${tile('Score', score, S.hard ? 'Hard bonus x1.5 included' : 'Wins, playoffs and titles', 'hot')}
@@ -1638,7 +1645,7 @@
       ${L.po && L.po.champ != null ? `<div class="panel" style="margin-top:16px"><div class="eyebrow">Playoff awards</div>${poAwardsHtml(L)}</div>` : ''}
       <div class="panel" style="margin-top:16px"><div class="eyebrow">Regular season awards</div>${awardsHtml(L)}</div>
 `}
-      <div class="panel endacts" ${APP ? '' : 'style="margin-top:16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap"'}><button class="btn pri" data-a="newgame">New game</button><button class="btn" data-a="share">Share card</button><button class="btn" data-a="copy">Copy result</button><span class="note" id="saveInfo">${S.verdict ? SAVE_MSG[S.verdict.state] : S.acct && S.D && S.D.id ? 'Verifying and saving result...' : 'Playing as guest: this result is not saved. Sign in with Google to keep results and achievements.'}</span><button class="btn" data-a="resubmit" id="retryBtn" ${S.verdict && S.verdict.state === 'error' ? '' : 'hidden'}>Try again</button></div>`;
+      ${APP ? acts : ''}`;
   };
 
   // Android app: full-screen XP and coin reveal right after the season is saved; the result screen is behind it.
