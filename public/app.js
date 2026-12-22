@@ -1473,7 +1473,7 @@
         <p class="note">Conference seed: ${LG.standings(L).filter(x => x.conf === L.conf[0]).findIndex(x => x.i === 0) + 1}</p>${pipsHtml()}
         <div style="margin-top:20px"><button class="btn pri" data-a="startpo">Start playoffs</button></div></div>
         ${trophyCase(L)}<div class="panel" style="margin-top:16px"><div class="eyebrow">Regular season awards</div>${awardsHtml(L)}</div>
-        <div class="two" style="margin-top:16px"><div class="panel"><div class="eyebrow">Standings</div>${standingsHtml()}</div><div class="panel"><div class="eyebrow">Season stats</div>${statsHtml()}</div></div>`;
+        ${fold('d_stand', 'Standings', standingsHtml())}${fold('d_stats', 'Season stats', statsHtml(), 'your players')}`;
     }
     const g = LG.nextUserGame(L), o = oppSummary(g.opp);
     return `${injBar()}<div class="grid2">
@@ -1488,8 +1488,8 @@
         <div class="acts"><div class="arow"><button class="abtn main" data-a="play"><b>Coach this game</b><span>Play it possession by possession</span></button><button class="abtn" data-a="quick"><b>Quick sim</b><span>Get the result now</span></button></div>
         <div class="arow2"><div class="segb"><button data-a="sim10">${IC.ten}Next 10 games</button><button data-a="simall">${IC.end}Rest of season</button></div><div class="segb"><button data-a="gocoach">${IC.tact}Tactics</button>${tradeBtn()}</div>${tradeAdRow()}</div></div></div></div>
       <div class="two" style="margin-top:16px"><div class="panel"><div class="eyebrow">Recent games</div>${lastGames()}</div><div class="panel"><div class="eyebrow">${S.L.R.po.conf < 2 ? 'Standings' : 'Conference standings'}</div>${standingsHtml()}</div></div>
-      <div class="panel" style="margin-top:16px"><div class="eyebrow">Season stats</div>${statsHtml()}</div>
-      ${teamReport(S.user.players, 'Team report')}`;
+      ${fold('h_stats', 'Season stats', statsHtml(), 'your players')}
+      ${fold('h_rep', 'Team report', teamReport(S.user.players, 'Team report').replace(/^<div class="panel rp"><div class="eyebrow">[^<]*<\/div>/, '<div class="rp">'), 'strengths and weaknesses')}`;
   };
 
   // ---------- playoffs ----------
@@ -1639,16 +1639,22 @@
       </div>
       ${APP ? milestonesHtml(L, ach) + trophyCase(L) : `      <div class="panel" style="margin-top:16px"><div class="eyebrow">Playoff run</div>${pathHtml(L)}</div>
       ${milestonesHtml(L, ach)}
-      <div class="panel" style="margin-top:16px"><div class="eyebrow">Playoff games</div>${poGamesHtml(L)}</div>
-      <div class="panel" style="margin-top:16px"><div class="eyebrow">Season stats</div>${statsHtml()}</div>
       ${trophyCase(L)}
-      ${L.po && L.po.champ != null ? `<div class="panel" style="margin-top:16px"><div class="eyebrow">Playoff awards</div>${poAwardsHtml(L)}</div>` : ''}
-      <div class="panel" style="margin-top:16px"><div class="eyebrow">Regular season awards</div>${awardsHtml(L)}</div>
+      ${(L.poGames || []).length ? fold('e_pog', 'Playoff games', poGamesHtml(L), (L.poGames || []).length + ' games') : ''}
+      ${fold('e_stats', 'Season stats', statsHtml(), 'your players')}
+      ${L.po && L.po.champ != null ? fold('e_poaw', 'Playoff awards', poAwardsHtml(L)) : ''}
+      ${fold('e_aw', 'Regular season awards', awardsHtml(L), 'MVP, All-NBA and more')}
 `}
       ${APP ? acts : ''}`;
   };
 
   // Android app: full-screen XP and coin reveal right after the season is saved; the result screen is behind it.
+  // Website: long sections fold away under a title with an arrow; the open/closed state survives re-renders (S.folds).
+  function fold(key, title, html, sub) {
+    const open = (S.folds || {})[key];
+    return `<details class="panel fold" data-fold="${key}" ${open ? 'open' : ''} style="margin-top:16px"><summary><span class="eyebrow">${title}</span>${sub ? `<span class="fsub">${sub}</span>` : ''}<span class="fchev" aria-hidden="true"></span></summary><div class="fbody">${html}</div></details>`;
+  }
+  document.addEventListener('toggle', e => { const d = e.target; if (d && d.dataset && d.dataset.fold) (S.folds || (S.folds = {}))[d.dataset.fold] = d.open; }, true);
   function scrollToEl(id) { const el = document.getElementById(id); if (el) { const y = el.getBoundingClientRect().top + window.scrollY - 90; window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' }); } }
   function xpDone() {
     window.scrollTo(0, 0); S.xpClosed = true; document.body.classList.remove('endveil');

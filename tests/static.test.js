@@ -13,7 +13,8 @@ test('security headers are configured', () => {
 });
 test('no inline scripts or event handlers in the page (CSP forbids them)', () => {
   const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
-  assert.ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(html));
+  // JSON-LD (structured data for search engines) is data, never run, so it is the one inline <script> allowed.
+  assert.ok(!/<script(?![^>]*\bsrc=)(?![^>]*type="application\/ld\+json")[^>]*>/i.test(html));
   assert.ok(!/\son(click|load|error)=/i.test(html));
 });
 test('no secrets are committed', () => {
