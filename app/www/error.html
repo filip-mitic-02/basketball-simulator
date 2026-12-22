@@ -34,10 +34,15 @@
   </div>
 <script>
   // Shown by the Android app (capacitor.config.json: server.errorPath) when the game cannot be loaded.
-  var GAME = 'https://basketball-champion-simulator.vercel.app/';
-  function go() { document.getElementById('st').textContent = 'Connecting...'; location.replace(GAME); }
+  // Must be the same address as server.url, or Android opens it in the browser instead of the app.
+  var GAME = 'https://perfectseasongame.com/';
+  var st = document.getElementById('st');
+  function go() {
+    if (navigator.onLine === false) { st.textContent = 'Still offline. Turn on mobile data or Wi-Fi.'; return; }
+    st.textContent = 'Connecting...'; location.replace(GAME);
+  }
   document.getElementById('retry').addEventListener('click', go);
-  window.addEventListener('online', go);
+  window.addEventListener('online', function () { setTimeout(go, 800); });
 </script>
 </body>
 </html>
