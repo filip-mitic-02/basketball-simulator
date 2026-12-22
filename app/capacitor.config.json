@@ -3,7 +3,7 @@
   "appName": "Perfect Season",
   "webDir": "www",
   "server": {
-    "url": "https://basketball-champion-simulator.vercel.app",
+    "url": "https://perfectseasongame.com",
     "errorPath": "error.html",
     "cleartext": false
   },
