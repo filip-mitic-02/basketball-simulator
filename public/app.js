@@ -576,7 +576,7 @@
     return `${n} team-seasons in the pool. ` + (n < MIN_POOL ? '<b class="warn">Widen the range (at least ' + MIN_POOL + ' needed).</b> ' : '') + (lim ? 'Before 1974 the database has no blocks, steals or turnovers, so those players have limited stats.' : S.comp === 'el' && S.from < 2016 ? 'Before 2016 a season is about 20 games (group stage and Top 16), so older ratings are estimated a little more cautiously. Players who changed clubs mid-season are left out.' : 'Full statistics for every player.');
   }
   // Google Play button for the website. PLAY_LIVE stays false until the app is public on Google Play.
-  const PLAY_LIVE = false, PLAY_URL = 'https://play.google.com/store/apps/details?id=com.filipmitic.perfectseason';
+  const PLAY_LIVE = true, PLAY_URL = 'https://play.google.com/store/apps/details?id=com.filipmitic.perfectseason';
   // The Google Play logo (four-colour triangle) in the standard black badge. Until the app is public the badge carries
   // a "Coming soon" tag and is not a link; with PLAY_LIVE it links to the store listing.
   const PLAY_LOGO = '<svg class="gpl" viewBox="0 0 40 44" aria-hidden="true"><path d="M2.2 1.3 23.6 22 2.2 42.7C1.5 42.2 1 41.3 1 40.2V3.8c0-1.1.5-2 1.2-2.5z" fill="#2196f3"/><path d="M2.2 1.3c.8-.5 1.9-.5 3 .1L30.4 15.6 23.6 22z" fill="#00d26a"/><path d="M2.2 42.7 23.6 22l6.8 6.4L5.2 42.6c-1.1.6-2.2.6-3 .1z" fill="#ff3d44"/><path d="m30.4 15.6 6.4 3.6c2.2 1.300 2.2 4.300 0 5.600l-6.4 3.600L23.6 22z" fill="#ffc400"/></svg>';
@@ -2677,7 +2677,7 @@
       <p><b>Progress.</b> Each finished season earns XP and coins. Levels give more coins, and coins buy cosmetics in the shop (court, card frame, title, name color). Cosmetics only change how the game looks. Two optional ads can give one extra re-spin in the draft and one extra trade in a season.</p>
       <p><b>Saving.</b> Results, achievements, XP and coins are saved only when you are signed in with Google. Guests play normally, but nothing is saved. We store your first name and last initial, your Google account ID, your finished seasons and your progress, nothing else.</p>
       <p class="rulesnote">Perfect Season is an independent fan game. It is not affiliated with, endorsed by or sponsored by the NBA, Euroleague Basketball, or any league, team or player.</p>
-      <div class="rulesacts">${APP ? '<button class="btn sm" data-a="tipsreset">Show tips again</button>' : ''}<button class="btn sm" data-a="delacct">Delete my account and data</button>${APP?'<button class="plink" data-a="privacy">Privacy policy</button>':'<a href="/privacy" target="_blank" rel="noopener">Privacy policy</a>'}</div>
+      <div class="rulesacts">${APP ? '<button class="btn sm" data-a="tipsreset">Show tips again</button>' : ''}${window.Ads && Ads.privacyNeeded && Ads.privacyNeeded() ? '<button class="btn sm" data-a="adprivacy">Ad privacy choices</button>' : ''}<button class="btn sm" data-a="delacct">Delete my account and data</button>${APP?'<button class="plink" data-a="privacy">Privacy policy</button>':'<a href="/privacy" target="_blank" rel="noopener">Privacy policy</a>'}</div>
       <div class="ctrl"><button class="btn pri" data-a="closemodal">Close</button></div></div></div>`);
     },
     closemodal() { closeModal(); },
@@ -2898,6 +2898,7 @@
     xpnext() { const X = S.xp; if (!X) return; X.stage = 2; xpOv(undefined); },
     xpclose() { const el = document.getElementById('xpov'); if (el) el.remove(); xpDone(); },
     tipok() { const seen = tipsSeen(); if (S.tipShown) seen[S.tipShown] = 1; tipsSave(seen); tipHide(); },
+    adprivacy() { closeModal(); window.Ads && Ads.privacyOptions && Ads.privacyOptions(); },
     tipsreset() { tipsSave({ again: 1 }); closeModal(); toast('Tips will show again on your next draft.'); },
     async resubmit() {
       if (S.resubmitting || !S.verdict || S.verdict.state !== 'error' || !S.SE) return;

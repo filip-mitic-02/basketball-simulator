@@ -7,19 +7,22 @@
   const TEST = { rewarded: 'ca-app-pub-3940256099942544/5224354917', interstitial: 'ca-app-pub-3940256099942544/1033173712' };
   const REAL = { rewarded: 'ca-app-pub-3438257413672212/5448463210', interstitial: 'ca-app-pub-3438257413672212/1838063258' };
   // Flip to true for the release, once AdMob has approved the app. Never tap your own real ads while testing.
-  const LIVE = false;
+  const LIVE = true;
   const IDS = LIVE ? REAL : TEST;
   const cap = typeof window !== 'undefined' && window.Capacitor;
   // The page is served from the website, so the native plugin is looked up by name instead of being bundled.
   const AM = cap && cap.registerPlugin && cap.isNativePlatform && cap.isNativePlatform() ? cap.registerPlugin('AdMob') : null;
   const native = !!(cap && cap.isNativePlatform && cap.isNativePlatform() && AM);
-  let ready = null;
+  let ready = null, privacyNeeded = false;
   // Initialise once, after asking for consent where the law requires it (EEA and UK).
   const init = () => ready || (ready = (async () => {
     try {
       await AM.initialize({ initializeForTesting: false });
       const info = await AM.requestConsentInfo();
       if (info && info.isConsentFormAvailable && info.status === 'REQUIRED') await AM.showConsentForm();
+      // EEA / UK: the player must be able to change the choice later ("Ad privacy choices" in Rules).
+      const again = await AM.requestConsentInfo().catch(() => info);
+      privacyNeeded = !!(again && again.privacyOptionsRequirementStatus === 'REQUIRED');
     } catch (e) { }
   })());
 
@@ -57,6 +60,9 @@
 
   window.Ads = {
     native,
+    // GDPR: shown in Rules where the law requires a way to change or withdraw consent for ads.
+    privacyNeeded: () => native && privacyNeeded,
+    async privacyOptions() { if (!native) return; try { await init(); await AM.showPrivacyOptionsForm(); } catch (e) { } },
     // Called when a season ends: gets a fresh interstitial loading while the player reads the result, so it is ready afterwards.
     warm() { if (native) { preloadI(); preloadR(); } },
     // Resolves true only when the player earned the reward (watched the ad to the end).
