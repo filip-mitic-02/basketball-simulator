@@ -406,6 +406,39 @@
     if (c.isPluginAvailable && !c.isPluginAvailable(name)) return null;
     try { return c.registerPlugin(name); } catch (e) { return null; }
   }
+  // Usage stats (analytics.js, Aptabase): anonymous events only, never names, ids or results that point to a person.
+  const T = (n, p, keep) => { try { if (window.Track) window.Track(n, p, keep); } catch (e) { } };
+  let leftAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'hidden' || Date.now() - leftAt < 600e3) return;
+    leftAt = Date.now(); T('app_leave', { screen: S.screen || 'loading', comp: S.comp }, true);
+  });
+  // Google Play rating prompt (In-App Review plugin, app build 6 and newer). Marked only after a strong saved season, once the player
+  // has finished at least 3, and at most once every 60 days from our side (Google also limits how often it really appears).
+  // It opens when the player goes back to the menu, so it never lands on top of an ad or the season rewards.
+  function reviewMark(v, good) {
+    if (!APP || !v || v.state !== 'saved') return;
+    const R = cget('review') || { n: 0, at: 0 }; R.n = (R.n || 0) + 1; cset('review', R);
+    if (good && R.n >= 3 && Date.now() - (R.at || 0) > 60 * 864e5) S.reviewDue = true;
+  }
+  function reviewAsk() {
+    if (!S.reviewDue) return; S.reviewDue = false;
+    const P = nativePlugin('InAppReview'); if (!P) return;
+    const R = cget('review') || { n: 0 }; R.at = Date.now(); cset('review', R); T('review_ask');
+    setTimeout(() => { try { P.requestReview().catch(() => { }); } catch (e) { } }, 700);
+  }
+  // A newer app build on Google Play (App Update plugin, build 6 and newer): a short notice on the menu, at most once a day.
+  // Update opens Google's own update screen; the game itself keeps updating from the website as before.
+  async function updateCheck() {
+    const U = nativePlugin('AppUpdate'); if (!U) return;
+    try {
+      if (Date.now() - (cget('updAsk') || 0) < 864e5) return;
+      const i = await U.getAppUpdateInfo();
+      if (!i || i.updateAvailability !== 2 || S.screen !== 'menu' || document.querySelector('.modal')) return;
+      cset('updAsk', Date.now()); S.updInfo = i; T('update_shown');
+      document.body.insertAdjacentHTML('beforeend', '<div class="modal"><div class="box"><h2>Update available</h2><p>A new version of the Perfect Season app is ready on Google Play.</p><div class="ctrl"><button class="btn pri" data-a="appupdate">Update</button><button class="btn" data-a="closemodal">Later</button></div></div></div>');
+    } catch (e) { }
+  }
   // Light tap on the phone when a spin lands (Android app with the Haptics plugin; nothing anywhere else).
   function tapFeel() {
     try {
@@ -1596,6 +1629,7 @@
     const G = Math.max(1, r.w + r.l), champ = L.phase === 'champion', pw0 = (L.poGames || []).filter(g => g.win).length, pl0 = (L.poGames || []).filter(g => !g.win).length;
     if (!S.saved) {
       S.saved = true; persist(); const endRun = S.run; S.run = null; S.resume = null;
+      T('season_end', { comp: S.comp, mode: S.hard ? 'hard' : 'normal', result: champ ? 'champion' : L.userInPlayoffs ? 'playoffs' : 'missed', wins: r.w });
       // The series that ended the season comes first; the XP and coin reveal waits until it is closed (app and website).
       const last = lastSeries(L);
       const gate = last ? new Promise(res => { S.seriesGate = res; }) : Promise.resolve();
@@ -1614,6 +1648,7 @@
         else if (endRun && !S.run) { if (runId) dropDone(runId); else clearRun(); }
         if (S.acct) gate.then(() => xpOv(verdictRw(v)));
         showVerdict(v);
+        reviewMark(v, champ || r.w >= G * 0.75);
         // In the app the ad waits until the rewards overlay is closed; if it was closed before the server answered, it comes now.
         if (v.state === 'saved' || v.state === 'guest') { if (APP && v.reward && !S.xpClosed) S.pendingAd = true; else setTimeout(() => window.Ads && Ads.interstitial(), 1200); }
       });
@@ -2727,6 +2762,7 @@
       }
       closeModal(); clearRun(); S.restoreMsg = null; newDraft(); S.D.refs = [];
       S.runCfg = { comp: S.comp, hard: S.hard, from: S.from, to: S.to };
+      T('draft_start', { comp: S.comp, mode: S.hard ? 'hard' : 'normal', era: S.from + '-' + S.to });
       if (S.acct) {                               // signed in: the draft lives on the server so results can be verified
         S.starting = true; startBusy(true);
         try {
@@ -2822,7 +2858,7 @@
       if (D.round >= 10) {
         S.revealed = true; S.seed = D.id ? seed : newSeed();
         S.user = E.userTeam(D.picks, S.teamName); S.plan = E.defaultPlan(S.user, RL()); S.plan.starters = (D.arranged && courtFive(D)) || appBestFive(S.user.players);
-        S.run = 'prep'; go('prep');
+        S.run = 'prep'; go('prep'); T('draft_done', { comp: S.comp });
       } else render();
     },
     async logout() { devKey(null); try { await api('/api/auth/logout', { method: 'POST', body: '{}' }); } catch (e) { } if ((S.D && S.D.id && S.run) || (S.stored && S.stored.d.id)) { clearRun(); S.D = null; } S.acct = null; S.prog = null; S.runs = []; applyCosmetics(); renderAcct(); render(); },
@@ -2956,7 +2992,11 @@
         if (S.verdict.state === 'error') { S.resume = null; readStored(); flushDone(); }   // keep the unsent season and try again in the background
         else clearRun();
       }
-      go('menu');
+      go('menu'); reviewAsk();
+    },
+    appupdate() {
+      closeModal(); const U = nativePlugin('AppUpdate'), i = S.updInfo || {}; if (!U) return; T('update_click');
+      (i.immediateUpdateAllowed ? U.performImmediateUpdate() : U.openAppStore()).catch(() => { try { U.openAppStore().catch(() => { }); } catch (e) { } });
     },
     async share() {
       const f = t => { const el = document.getElementById('saveInfo'); if (el) el.textContent = t; };
@@ -3130,8 +3170,9 @@
   ensureData().catch(() => new Promise(r => setTimeout(r, 1500)).then(ensureData)).then(() => {
     Report.setCore(Core, E);
     try { S.lview = localStorage.getItem('ps_lview') === 'court' ? 'court' : 'list'; } catch (e) { }
-    setPool(); readStored(); S.screen = 'menu'; render(); S.acctReady = initAccount().catch(() => { }); S.acctReady.then(() => flushDone());
+    setPool(); readStored(); S.screen = 'menu'; render(); T('app_open', { comp: S.comp }); S.acctReady = initAccount().catch(() => { }); S.acctReady.then(() => flushDone());
     if (APP) setInterval(tipTick, 400);
+    if (APP) setTimeout(updateCheck, 4000);
     setTimeout(() => { Object.values(COMPS).forEach(c => { if (!S.cache[c.id]) fetch(c.file).then(r => r.json()).then(D => { if (!S.cache[c.id]) S.cache[c.id] = Core.mkTeams(D); }).catch(() => { }); }); }, 2500);
   }).catch(loadFailed);
   window.__S = S; window.__dp = dp; window.__xpov = xpOv; window.__render = render; window.__setProg = setProg; window.__celebrate = celebrate;
