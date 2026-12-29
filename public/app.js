@@ -1021,10 +1021,11 @@
     if (['hub', 'po', 'end'].includes(S.screen) && S.sheet && S.sheet.startsWith('h_') && S.L) {
       const L = S.L, k = S.sheet.slice(2), T = { games: 'Recent games', table: 'Standings', stats: 'Season stats', report: 'Team report', awards: 'Awards', bracket: 'Bracket', pogames: 'Playoff games', run: 'Playoff run' };
       const po = L.po && L.po.champ != null ? `<div class="eyebrow">Playoff awards</div>${poAwardsHtml(L)}` : '';
-      const c = k === 'games' ? (APP ? c3Games() : lastGames()) : k === 'table' ? (APP ? c3Table() : standingsHtml()) : k === 'stats' ? (APP ? c3Stats() : statsHtml()) : k === 'bracket' ? '<div class="bracket">' + bracketHtml(L) + '</div>' : k === 'pogames' ? poGamesHtml(L) : k === 'run' ? `${pathHtml(L)}<div class="eyebrow" style="margin-top:16px">Playoff games</div>${poGamesHtml(L)}` : k === 'awards' ? `${S.screen === 'end' ? '' : trophyCase(L)}${po}<div class="eyebrow" style="margin-top:14px">Regular season awards</div>${awardsHtml(L)}` : APP ? `<div class="c2">${c2Report(S.user.players, true)}</div>` : teamReport(S.user.players, 'Team report');
+      const c = k === 'games' ? (APP ? c3Games() : lastGames()) : k === 'table' ? (APP ? c3Table() : standingsHtml()) : k === 'stats' ? (APP ? c3Stats() : statsHtml()) : k === 'bracket' ? (APP ? c4Bracket() : '<div class="bracket">' + bracketHtml(L) + '</div>') : k === 'pogames' ? (APP ? c4PoGames() : poGamesHtml(L)) : k === 'run' ? `${pathHtml(L)}<div class="eyebrow" style="margin-top:16px">Playoff games</div>${poGamesHtml(L)}` : k === 'awards' ? `${S.screen === 'end' ? '' : trophyCase(L)}${po}<div class="eyebrow" style="margin-top:14px">Regular season awards</div>${awardsHtml(L)}` : APP ? `<div class="c2">${c2Report(S.user.players, true)}</div>` : teamReport(S.user.players, 'Team report');
       const st0 = APP && k === 'table' ? LG.standings(L).filter(x => x.conf === L.conf[0]).findIndex(x => x.i === 0) + 1 : 0, ord = n => n + (['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');
-      const sub = !APP ? '' : k === 'games' && L.userGames.length ? `${L.rec[0].w}&ndash;${L.rec[0].l}` : k === 'table' && st0 ? `You are <b>${ord(st0)}</b>${L.R.po.conf >= 2 ? ' in the conference' : ''}` : k === 'stats' ? `${L.userGames.length} games &middot; per game` : '';
-      return `${SHG}<div class="shh${APP ? ' c3hh' : ''}"><h2>${T[k] || ''}</h2>${sub ? `<span>${sub}</span>` : ''}</div>${APP && ['games', 'table', 'stats'].includes(k) ? `<div class="c3">${c}</div>` : c}`;
+      const pgw = (L.poGames || []).filter(g => g.win).length;
+      const sub = !APP ? '' : k === 'bracket' && L.po ? esc(LG.roundName(L.po.round, L.R)) : k === 'pogames' && (L.poGames || []).length ? `${pgw}&ndash;${L.poGames.length - pgw}` : k === 'games' && L.userGames.length ? `${L.rec[0].w}&ndash;${L.rec[0].l}` : k === 'table' && st0 ? `You are <b>${ord(st0)}</b>${L.R.po.conf >= 2 ? ' in the conference' : ''}` : k === 'stats' ? `${L.userGames.length} games &middot; per game` : '';
+      return `${SHG}<div class="shh${APP ? ' c3hh' : ''}"><h2>${T[k] || ''}</h2>${sub ? `<span>${sub}</span>` : ''}</div>${APP && ['games', 'table', 'stats', 'bracket', 'pogames'].includes(k) ? `<div class="c3">${c}</div>` : c}`;
     }
     if (S.sheet && S.sheet.startsWith('g_') && S.G) {
       const k = S.sheet.slice(2), T = { rot: 'Substitutions', tac: 'Tactics', team: 'Team stats', box: 'Box score', skip: 'Simulate' };
@@ -1383,11 +1384,7 @@
   function appHub() {
     const L = S.L, r = L.rec[0], tab = S.htab || 'games';
     const tabs = list => `<div class="seg cp-tabs">${list.map(([k, n]) => `<button class="${tab === k ? 'on' : ''}" data-a="htab" data-v="${k}">${n}</button>`).join('')}</div>`;
-    if (L.phase === 'seasonDone') {
-      return `<div class="sdone"><div class="panel hubh" style="text-align:center"><div class="muted" style="font-family:var(--display);letter-spacing:.14em;text-transform:uppercase">Regular season complete</div><div class="rec led num">${r.w}&ndash;${r.l}</div>${r.l === 0 ? '<h2 style="color:var(--good)">Undefeated. ' + L.R.games + '-0.</h2>' : ''}<p class="note">Conference seed: ${LG.standings(L).filter(x => x.conf === L.conf[0]).findIndex(x => x.i === 0) + 1}</p></div>
-        <div class="note" style="text-align:center;margin:12px 0">Awards, the standings and your stats are in the bar below.</div>
-        <button class="btn pri" style="width:100%;min-height:54px;font-size:20px" data-a="startpo">Start playoffs</button></div>`;
-    }
+    if (L.phase === 'seasonDone') return c4Done();
     return c3Hub();
   }
 
@@ -1396,11 +1393,17 @@
     play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 5v14l11-7z" fill="currentColor"/></svg>',
     fast: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5l7 7-7 7M13 5l7 7-7 7"/></svg>',
     home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/></svg>',
-    away: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13l18-7-7 18-2-8z"/></svg>'
+    away: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13l18-7-7 18-2-8z"/></svg>',
+    one: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 5l8 7-8 7"/><path d="M17 5v14"/></svg>',
+    chev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>'
   };
+  // Action block shared by the season and the playoffs: Coach + Tactics on top, the ways to simulate below (the biggest one highlighted).
+  const simTile = (a, ic, t, sub, all) => `<button class="${all ? 'all' : ''}" data-a="${a}">${ic}<b>${t}</b><small>${sub}</small></button>`;
+  const actBlock = (play, sims, extra) => `<div class="c3ac"><button class="co" data-a="${play}"><span class="pi">${C3IC.play}</span><span><b>Coach this game</b><small>Possession by possession</small></span></button><button class="tc" data-a="gocoach">${IC.tact}<span>Tactics</span></button></div>
+      <div class="c4t" style="grid-template-columns:repeat(${sims.length},1fr)">${sims.join('')}</div>${extra || ''}`;
   // The user's team has no club crest: an amber badge with its initials (a crest from the shop can replace it later).
-  const teamMono = (name, size) => { const w = String(name || 'My Team').trim().split(/\s+/).filter(Boolean); const t = (w.length > 1 ? w[0][0] + w[1][0] : (w[0] || 'MT').slice(0, 2)).toUpperCase();
-    return `<span class="c3mono" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.38)}px;border-radius:${Math.round(size * 0.27)}px">${esc(t)}</span>`; };
+  const teamIni = name => { const w = String(name || 'My Team').trim().split(/\s+/).filter(Boolean); return (w.length > 1 ? w[0][0] + w[1][0] : (w[0] || 'MT').slice(0, 2)).toUpperCase(); };
+  const teamMono = (name, size) => `<span class="c3mono" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.38)}px;border-radius:${Math.round(size * 0.27)}px">${esc(teamIni(name))}</span>`;
   const clubName = t => esc(String(t.label).replace(/^\d{4}(-\d{2})? /, ''));
   const recOf = (L, i) => { const x = LG.standings(L).find(s => s.i === i); return x ? x.w + '&ndash;' + x.l : ''; };
   function c3Hub() {
@@ -1417,9 +1420,10 @@
       <div class="str"><div class="lb"><b class="me">${myO}</b><span>Roster strength</span><b>${opO}</b></div><div class="bar"><i style="flex:${myO}"></i><i class="o" style="flex:${opO}"></i></div><div class="note">${dif > 0 ? 'You are the stronger team by ' + dif + '.' : dif < 0 ? 'They are stronger by ' + -dif + '.' : 'An even matchup.'}</div></div>
       <div class="kh">Their key players</div><div class="kp">${o.top.map(p => `<div class="p"><span class="jw">${avatar(p.name, o.t.tm, 26, dp(p), p.pos, o.t.season)}</span><span class="tx"><b>${esc(g2Last(p.name))}</b>${c2Ov(dp(p))}</span></div>`).join('')}</div></div>`;
     const ts = Core.tradeState(S.SE);
-    const tiles = [`<button data-a="sim10">${IC.ten}Next 10</button>`, `<button data-a="simall">${IC.end}Rest of<br>season</button>`, `<button data-a="gocoach">${IC.tact}Tactics</button>`, ts.open ? `<button data-a="gotrade">${IC.trade}Trade<em>${ts.left} left</em></button>` : ''].filter(Boolean);
-    const acts = `<div class="c3ac"><button class="co" data-a="play"><span class="pi">${C3IC.play}</span><span><b>Coach this game</b><small>Possession by possession</small></span></button><button class="qs" data-a="quick">${C3IC.fast}Quick sim</button></div>
-      <div class="c3mo" style="grid-template-columns:repeat(${tiles.length},1fr)">${tiles.join('')}</div>${tradeAdRow()}`;
+    const left = N - L.day;
+    const sims = [simTile('quick', C3IC.one, 'Sim next game', 'One game, result now'), left > 1 ? simTile('sim10', IC.ten, 'Next ' + Math.min(10, left), 'Sims ' + Math.min(10, left) + ' games') : '', simTile('simall', IC.end, 'Rest of season', 'To the end of the regular season', true)].filter(Boolean);
+    const trade = ts.open ? `<button class="c3trade" data-a="gotrade">${IC.trade}<span>Trade window open</span><b>${ts.left} left</b>${C3IC.chev}</button>` : '';
+    const acts = actBlock('play', sims, trade + tradeAdRow());
     return `${injBar()}<div class="c3">${season}${next}${acts}</div>`;
   }
   function c3Games() {
@@ -1448,6 +1452,108 @@
     const cell = (i, k) => { const x = v(i, k); return `<span class="v ${k === by ? 's' : ''} ${x != null && x === tops[k] && x > 0 ? 'top' : ''}">${x == null ? '&ndash;' : x.toFixed(1)}</span>`; };
     return `<div class="c3ps h"><span></span><span>Player</span>${Object.keys(C3SORT).map(k => `<button class="${k === by ? 'on' : ''}" data-a="statsort" data-v="${k}">${C3SORT[k]}${k === by ? ' &#9662;' : ''}</button>`).join('')}</div>
       <div class="c3pl">${order.map(i => { const p = P[i], a = A[i]; return `<div class="c3ps ${a.g ? '' : 'out'}"><span class="jw">${avatar(p.name, p.fromTm, 28, dp(p), p.pos, p.fromSeason)}</span><span class="nm"><b>${esc(g2Last(p.name))}</b><small>${esc(p.slot)} &middot; ${a.g} G &middot; ${a.g ? (a.sec / 60 / a.g).toFixed(1) : '0.0'} min</small></span>${Object.keys(C3SORT).map(k => cell(i, k)).join('')}</div>`; }).join('')}</div>`;
+  }
+
+  // ---------- app: end of the regular season, playoff series, bracket ----------
+  const C4IC = {
+    trophy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5v2a3 3 0 0 0 3 3M16 6h3v2a3 3 0 0 1-3 3M12 13v4M9 20h6"/></svg>',
+    lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+    ok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+    neutral: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5v17"/></svg>'
+  };
+  // One line on the playoff format, from the rules (NBA: 16 teams, best of 7, 4 rounds; EuroLeague: 8 teams, best of 5, then a Final Four).
+  function poFormat(R) {
+    const P = R.po, n = P.seeds * P.conf, rs = P.rounds, same = rs.every(r => r.need === rs[0].need);
+    if (same) return `${n} teams &middot; best of ${2 * rs[0].need - 1} &middot; ${rs.length} rounds`;
+    return `${n} teams &middot; best of ${2 * rs[0].need - 1}, then ${rs.slice(1).some(r => r.neutral) ? 'a Final Four' : 'single games'}`;
+  }
+  const poSeed = (L, i) => { const P = L.po; if (!P) return ''; for (const c of [0, 1]) { const k = (P.seeds[c] || []).indexOf(i); if (k >= 0 && k < L.R.po.seeds) return k + 1; } return ''; };
+  function c4Done() {
+    const L = S.L, r = L.rec[0], gp = Math.max(1, r.w + r.l), P = S.user.players, A = L.agg;
+    const st = LG.standings(L).filter(x => x.conf === L.conf[0]), seed = st.findIndex(x => x.i === 0) + 1, inPo = seed > 0 && seed <= L.R.po.seeds;
+    const pg = (k, i) => A[i].g ? A[i][k] / A[i].g : 0;
+    const leaders = [['pts', 'Points'], ['reb', 'Rebounds'], ['ast', 'Assists']].map(([k, l]) => { const i = P.map((_, j) => j).sort((a, b) => pg(k, b) - pg(k, a))[0], p = P[i];
+      return `<div><span class="jw">${avatar(p.name, p.fromTm, 32, dp(p), p.pos, p.fromSeason)}</span><em>${esc(g2Last(p.name))}</em><b class="num">${pg(k, i).toFixed(1)}</b><span>${l}</span></div>`; }).join('');
+    const bw = L.userGames.filter(g => g.win).sort((a, b) => (b.us - b.them) - (a.us - a.them))[0];
+    const conf = L.R.po.conf >= 2 ? ' in the conference' : '';
+    return `<div class="c3">
+      <div class="c4d"><div class="k">Regular season complete</div><div class="drec num">${r.w}<i>&ndash;</i>${r.l}</div>${r.l === 0 ? `<div class="unb">Undefeated. ${L.R.games}-0.</div>` : ''}<span class="seed ${inPo ? '' : 'out'}">${C4IC.trophy}${inPo ? 'No. ' + seed + ' seed' + conf : 'Finished ' + seed + (['th', 'st', 'nd', 'rd'][seed % 10 > 3 || (seed % 100 > 10 && seed % 100 < 14) ? 0 : seed % 10] || 'th') + conf}</span>
+        <div class="chips"><div><b class="a num">${L.longestW || 0}</b><span>Longest streak</span></div><div><b class="g num">${(r.pf - r.pa) / gp >= 0 ? '+' : '&minus;'}${Math.abs((r.pf - r.pa) / gp).toFixed(1)}</b><span>Avg margin</span></div><div><b class="num">${(r.pf / gp).toFixed(1)}</b><span>Pts per game</span></div></div></div>
+      <div class="c3ng"><div class="hd">${C4IC.trophy}Your season leaders<span>${r.w + r.l} games</span></div><div class="c4lead">${leaders}</div>${bw ? `<div class="c4bw"><div class="l"><span>Biggest win</span><b class="num">+${bw.us - bw.them}</b></div>${crest(L.teams[bw.opp].tm, 30)}<div class="o"><b>${clubName(L.teams[bw.opp])}</b><span>${bw.home ? 'Home' : 'Away'} &middot; game ${bw.day + 1}</span></div><div class="sc num">${bw.us}&ndash;${bw.them}</div></div>` : ''}</div>
+      <div class="c3ac" style="grid-template-columns:1fr"><button class="co" data-a="startpo"><span class="pi">${C3IC.play}</span><span><b>${inPo ? 'Start playoffs' : 'Finish the season'}</b><small>${inPo ? poFormat(L.R) : 'The playoffs go on without you'}</small></span></button></div>
+      <div class="c4sp">Awards, the standings and your stats are in the bar below.</div></div>`;
+  }
+  function c4Po() {
+    const L = S.L, po = L.po, us = LG.seriesOfUser(L), ng = LG.nextPlayoffGame(L), RN = L.R.po.rounds;
+    if (!us || !ng) return injBar() + '<div class="c3empty"><b>Playoffs</b><span>Waiting for the next round.</span></div>';
+    const opp = us.a === 0 ? us.b : us.a, uw = us.a === 0 ? us.wa : us.wb, tw = us.a === 0 ? us.wb : us.wa, need = us.need, t = L.teams[opp], rd = po.round;
+    const pips = (n, c) => `<div class="pips">${Array.from({ length: need }, (_, j) => `<i class="${j < n ? c : ''}"></i>`).join('')}</div>`;
+    const nextName = RN[rd + 1] ? RN[rd + 1].name : null;
+    const pw = (L.poGames || []).filter(g => g.win).length, pl = (L.poGames || []).length - pw;
+    const status = need === 1 ? (nextName ? `One game. Win and you reach the <b>${esc(nextName)}</b>.` : 'One game for the title.')
+      : uw === need - 1 && tw === need - 1 ? 'Winner takes the series.' : uw === need - 1 ? (nextName ? `One win from the <b>${esc(nextName)}</b>.` : 'One win from the title.') : tw === need - 1 ? 'Facing elimination.' : `First to ${need} wins.`;
+    const where = us.neutral ? 'Neutral court' : ng.userHome ? 'Home' : 'Away';
+    const series = `<div class="c4s"><div class="k">Playoffs &middot; ${esc(LG.roundName(rd, L.R))}<span>${need === 1 ? 'Single game' : 'Best of ' + (2 * need - 1)}</span></div>
+      <div class="sbx"><div class="sdx">${teamMono(S.teamName, 46)}<b>${esc(S.teamName)}</b>${pips(uw, 'me')}</div><div class="scx num">${uw}<i>&ndash;</i>${tw}</div><div class="sdx">${crest(t.tm, 46)}<b>${clubName(t)}</b>${pips(tw, 'op')}</div></div>
+      <div class="stx">${status} Playoff record ${pw}-${pl}.</div></div>`;
+    const path = `<div class="c4p" style="grid-template-columns:repeat(${RN.length},1fr)">${RN.map((x, k) => { const won = k < rd, now = k === rd;
+      return `<div class="${won ? 'won' : now ? 'now' : ''}"><span>${won ? C4IC.ok : now ? C3IC.play : k === RN.length - 1 ? C4IC.trophy : C4IC.lock}</span><b>${esc(x.name.replace('Conference ', 'Conf. ').replace(' semifinals', ' semis'))}</b></div>`; }).join('')}</div>`;
+    const myO = od(E.teamOvr(S.user, S.plan)), opO = od(E.teamOvr(t, L.plans[opp])), dif = myO - opO;
+    // Every game of the series in one strip: played games with W/L and the score, the next one marked, the rest "if needed".
+    const pg = (L.poGames || []).filter(g => g.round === rd), played = us.games.length;
+    const strip = need === 1 ? '' : `<div class="c4g7" style="grid-template-columns:repeat(${2 * need - 1},1fr)">${Array.from({ length: 2 * need - 1 }, (_, k) => { const g = pg[k];
+      if (k < played && g) return `<div class="${g.win ? 'W' : 'L'}"><i>G${k + 1}</i><b>${g.win ? 'W' : 'L'}</b><small class="num">${g.us}-${g.them}</small></div>`;
+      const h = us.neutral ? 'N' : LG.seriesHome(us, k) === 0 ? 'H' : 'A', nx = k === played, ifn = k >= played + (need - Math.max(uw, tw));
+      return `<div class="${nx ? 'nx' : ifn ? 'if' : ''}"><i>G${k + 1}</i><b>${h}</b><small>${nx ? 'Next' : ifn ? 'If needed' : h === 'H' ? 'Home' : h === 'A' ? 'Away' : 'Neutral'}</small></div>`; }).join('')}</div>`;
+    const next = `<div class="c4n"><div class="hd">${us.neutral ? C4IC.neutral : ng.userHome ? C3IC.home : C3IC.away}Next: game ${ng.gameNo + 1} &middot; ${where}<span>${dif > 0 ? 'Stronger by ' + dif : dif < 0 ? 'Weaker by ' + -dif : 'Even matchup'}</span></div>
+      <div class="lb"><b class="me">${myO}</b><span>Roster strength</span><b>${opO}</b></div><div class="bar"><i style="flex:${myO}"></i><i class="o" style="flex:${opO}"></i></div>${strip}</div>`;
+    const sims = [simTile('quickpo', C3IC.one, 'Sim next game', 'One game, result now'), need > 1 ? simTile('simseries', C3IC.fast, 'Finish series', 'Sims only this round') : '', simTile('simallpo', IC.end, 'Sim all playoffs', 'Until the title or elimination', true)].filter(Boolean);
+    return `${injBar()}<div class="c3 c4po">${series}${path}${next}${actBlock('playpo', sims)}</div>`;
+  }
+  // Bracket: one tree per conference (columns = rounds), lines show who meets whom; the NBA Finals sit between the two trees.
+  function c4Bracket() {
+    const L = S.L, P = L.R.po, po = L.po; if (!po) return '<div class="c3empty"><b>No bracket yet</b><span>It appears when the playoffs start.</span></div>';
+    const R = po.rounds, RN = P.rounds, two = P.conf >= 2, depth = two ? RN.length - 1 : RN.length, myConf = L.conf[0];
+    const confOf = s => L.conf[s.a];
+    const code = i => esc(i === 0 ? teamIni(S.teamName) : L.teams[i].tm);
+    const row = (i, s, txt) => { if (i == null) return `<div class="r t"><b>${txt}</b></div>`;
+      const w = s.done && s.winner === i, out = s.done && s.winner !== i, n = s.a === i ? s.wa : s.wb;
+      return `<div class="r ${w ? 'w' : ''} ${out ? 'out' : ''} ${i === 0 ? 'u' : ''}"><i>${poSeed(L, i)}</i>${i === 0 ? teamMono(S.teamName, 16) : crest(L.teams[i].tm, 16)}<b>${code(i)}</b><em class="num">${n}</em></div>`; };
+    const lbl = s => s ? poSeed(L, s.a) + '/' + poSeed(L, s.b) : '?';
+    function tree(conf) {
+      const rounds = Array.from({ length: depth }, (_, ri) => (R[ri] || []).filter(s => !two || confOf(s) === conf));
+      const n1 = P.seeds / 2, slot = 41, H = n1 * slot, gap = 3.5, W = (100 - gap * (depth - 1)) / depth;
+      const ys = [Array.from({ length: n1 }, (_, k) => slot * (k + 0.5))];
+      for (let ri = 1; ri < depth; ri++) ys.push(ys[ri - 1].filter((_, k) => k % 2 === 0).map((y, k) => (y + ys[ri - 1][2 * k + 1]) / 2));
+      const X = ri => ri * (W + gap), hot = s => s && (s.a === 0 || s.b === 0);
+      let ln = '';
+      for (let ri = 0; ri < depth - 1; ri++) ys[ri].forEach((y, k) => { const xa = X(ri) + W, xb = X(ri + 1), yb = ys[ri + 1][k >> 1], h = hot(rounds[ri][k]);
+        ln += `<path d="M${xa.toFixed(2)} ${y} H${((xa + xb) / 2).toFixed(2)} V${yb} H${xb.toFixed(2)}" fill="none" stroke="${h ? '#ffb627' : '#2b3954'}" stroke-width="${h ? 2 : 1.5}" vector-effect="non-scaling-stroke"/>`; });
+      const cards = ys.map((col, ri) => col.map((y, k) => { const s = rounds[ri][k];
+        const feed = j => ri === 0 ? 'To be decided' : ri === 1 ? lbl(rounds[0][2 * k + j]) + ' winner' : 'Semi ' + (2 * k + j + 1) + ' winner';
+        return `<div class="bc ${hot(s) ? 'me' : ''}" style="left:${X(ri).toFixed(2)}%;width:${W.toFixed(2)}%;top:${y}px">${s ? row(s.a, s) + row(s.b, s) : row(null, null, feed(0)) + row(null, null, feed(1))}</div>`; }).join('')).join('');
+      const head = `<div class="bth">${RN.slice(0, depth).map(x => `<span style="width:${W.toFixed(2)}%">${esc(x.name.replace('Conference ', 'Conf. ').replace(' semifinals', ' semis'))}</span>`).join('')}</div>`;
+      return `${head}<div class="bt" style="height:${H}px"><svg class="ln" viewBox="0 0 100 ${H}" preserveAspectRatio="none" aria-hidden="true">${ln}</svg>${cards}</div>`;
+    }
+    if (!two) return `<div class="c4br">${tree(0)}</div>`;
+    const F = R[depth] && R[depth][0];
+    // The Finals get the whole card: both teams large, the series score in the middle, one status line.
+    const fside = (k, ph) => { if (!F) return `<div class="fs ph"><span class="q">?</span><b>${ph}</b></div>`; const i = k ? F.b : F.a, won = F.done && F.winner === i, out = F.done && F.winner !== i;
+      return `<div class="fs ${i === 0 ? 'u' : ''} ${won ? 'w' : ''} ${out ? 'out' : ''}">${i === 0 ? teamMono(S.teamName, 32) : crest(L.teams[i].tm, 32)}<b>${i === 0 ? esc(S.teamName) : clubName(L.teams[i])}</b></div>`; };
+    const fnd = RN[depth].need;
+    const fin = `<div class="fin ${F && (F.a === 0 || F.b === 0) ? 'me' : ''}"><div class="fh"><span class="tr">${C4IC.trophy}</span><b>${esc(RN[depth].name)}</b><em>Best of ${2 * fnd - 1}</em></div>
+      <div class="fm">${fside(0, 'Your conf. champion')}<div class="fsc num ${F ? '' : 'vs'}">${F ? `${F.wa}<i>&ndash;</i>${F.wb}` : 'vs'}</div>${fside(1, 'Other conf. champion')}</div></div>`;
+    return `<div class="c4br"><div class="btc">Your conference</div>${tree(myConf)}${fin}<div class="btc o">Other conference</div>${tree(1 - myConf)}</div>`;
+  }
+  function c4PoGames() {
+    const L = S.L, g = L.poGames || [], P = S.user.players; if (!g.length) return '<div class="c3empty"><b>No playoff games yet</b><span>Results show up here after the first game.</span></div>';
+    const out = []; let last = -1, n = 0;
+    g.forEach(x => {
+      if (x.round !== last) { last = x.round; n = 0; out.push(`<div class="c4pgh">${esc(LG.roundName(x.round, L.R))}</div>`); }
+      n++; const t = L.teams[x.opp], top = x.top != null && P[x.top] ? ` &middot; <span class="tp">${esc(g2Last(P[x.top].name))} ${x.tp} pts</span>` : '';
+      out.push(`<div class="c3gr"><span class="n">G${n}</span><span class="wl ${x.win ? 'W' : 'L'}">${x.win ? 'W' : 'L'}</span><span class="op">${crest(t.tm, 28)}<div><b>${clubName(t)}</b><small>${x.home ? 'Home' : 'Away'}${top}</small></div></span><span class="sc"><b class="num">${x.us}&ndash;${x.them}</b><small class="${x.win ? 'p' : 'm'}">${x.win ? '+' : '&minus;'}${Math.abs(x.us - x.them)}</small></span></div>`);
+    });
+    return `<div class="c3gl">${out.join('')}</div>`;
   }
 
   // ---------- coach panel ----------
@@ -1684,6 +1790,7 @@
     return L.R.po.rounds.map((_, ri) => (L.R.po.seeds * L.R.po.conf / 2) >> ri).map((n, ri) => `<div class="bcol"><div class="eyebrow">${LG.roundName(ri, L.R)}</div><div class="bcells">${Array.from({ length: n }, (_, i) => { const s = po.rounds[ri] && po.rounds[ri][i]; return `<div class="bcell ${i % 2 ? 'odd' : 'even'}">${s ? ser(s) : tbd}</div>`; }).join('')}</div></div>`).join('');
   }
   SCREENS.po = () => {
+    if (APP) return c4Po();
     const L = S.L, po = L.po, us = LG.seriesOfUser(L), ng = LG.nextPlayoffGame(L);
     const pw = (L.poGames || []).filter(g => g.win).length, pl = (L.poGames || []).filter(g => !g.win).length;
     return `${injBar()}<div class="grid2"><div class="panel"><div class="muted" style="font-family:var(--display);letter-spacing:.14em;text-transform:uppercase">Playoffs &middot; ${LG.roundName(po.round, L.R)}</div>
@@ -3058,6 +3165,8 @@
   }
   // A playoff series the user just won: a short summary (games, result, who is next) before the next round.
   // Losing a series or winning the title ends the season, and the end screen tells that story.
+  // After "Sim all playoffs" only the series that ended the season gets a sheet, not every round on the way.
+  function markSeenPo() { const po = S.L.po; if (!po) return; const seen = S.poSeen || (S.poSeen = {}); for (let ri = 0; ri < po.round; ri++) seen[ri] = 1; }
   function seriesNews() {
     const L = S.L, po = L.po; if (!po || L.phase !== 'playoffs') return;
     const seen = S.poSeen || (S.poSeen = {}); let html = '';
@@ -3069,8 +3178,35 @@
     }
     if (html) { closeModal(); document.body.insertAdjacentHTML('beforeend', html); }
   }
+  // App: the series result as a bottom sheet. One row per game, the margin as a colored chip, and the series leaders with jerseys.
+  const C4RS = {
+    won: ['win', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', 'Series won', 'Continue'],
+    lost: ['lose', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>', 'Eliminated', 'See your season'],
+    champ: ['champ', C4IC.trophy, 'Champions', 'Celebrate']
+  };
+  const C4UP = '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1.5 9 7.5H1z" fill="currentColor"/></svg>', C4DN = '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 8.5 1 2.5h8z" fill="currentColor"/></svg>';
+  function seriesLeaders3(L, ri) {
+    const sn = S.poSnap; if (!sn || sn.round !== ri || !sn.agg) return '';
+    const P = S.user.players, rows = L.agg.map((a, i) => { const b = sn.agg[i] || { g: 0, pts: 0, reb: 0, ast: 0 }, g = a.g - b.g; return { i, g, pts: a.pts - b.pts, reb: a.reb - b.reb, ast: a.ast - b.ast }; }).filter(r => r.g > 0 && P[r.i]);
+    if (!rows.length) return '';
+    const cell = (k, l) => { const r = rows.slice().sort((x, y) => y[k] / y.g - x[k] / x.g)[0], p = P[r.i];
+      return `<div><span class="jw">${avatar(p.name, p.fromTm, 26, dp(p), p.pos, p.fromSeason)}</span><em>${esc(g2Last(p.name))}</em><b class="num">${(r[k] / r.g).toFixed(1)}</b><span>${l}</span></div>`; };
+    return `<div class="lh2"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z" fill="currentColor"/></svg>Your leaders<small>Per game, this series</small></div><div class="ld">${cell('pts', 'Points')}${cell('reb', 'Rebounds')}${cell('ast', 'Assists')}</div>`;
+  }
+  function seriesSheet(L, s, ri, kind, act) {
+    const opp = s.a === 0 ? s.b : s.a, w = s.a === 0 ? s.wa : s.wb, l = s.a === 0 ? s.wb : s.wa, K = C4RS[kind] || C4RS.won;
+    const gl = (L.poGames || []).filter(g => g.round === ri).map((g, k) => { const m = g.us - g.them;
+      return `<div class="${g.win ? 'W' : 'L'}"><span class="wl">${g.win ? 'W' : 'L'}</span><span class="g"><b>Game ${k + 1}</b><small>${s.neutral ? 'Neutral court' : g.home ? 'Home' : 'Away'}</small></span><span class="s num">${g.us}&ndash;${g.them}</span><span class="m num">${m >= 0 ? C4UP : C4DN}${Math.abs(m)}</span></div>`; }).join('');
+    let nxt = '';
+    if (kind === 'won') { const nx = LG.seriesOfUser(L), no = nx ? (nx.a === 0 ? nx.b : nx.a) : null;
+      if (no != null) nxt = `<div class="nxt">${crest(L.teams[no].tm, 30)}<div><span>Next &middot; ${esc(LG.roundName(L.po.round, L.R))}</span><b>${clubName(L.teams[no])}</b></div></div>`; }
+    return `<div class="modal c4rsw"><div class="c4rs ${K[0]}"><div class="grab"></div>
+      <div class="top2"><span class="ri">${K[1]}</span><div class="tx"><div class="ey">${esc(LG.roundName(ri, L.R))}</div><h2>${K[2]}</h2><small>vs ${esc(L.teams[opp].label)}</small></div><div class="sc">${crest(L.teams[opp].tm, 30)}<b class="num">${w}<i>&ndash;</i>${l}</b></div></div>
+      <div class="gr7">${gl}</div>${seriesLeaders3(L, ri)}${nxt}<button class="cont" data-a="${act}">${K[3]}</button></div></div>`;
+  }
   // kind: 'won' (on to the next round), 'lost' (eliminated) or 'champ' (won the final)
   function seriesCard(L, s, ri, kind, extra, act) {
+    if (APP) return seriesSheet(L, s, ri, kind, act);
     const opp = s.a === 0 ? s.b : s.a, w = s.a === 0 ? s.wa : s.wb, l = s.a === 0 ? s.wb : s.wa;
     const gl = (L.poGames || []).filter(g => g.round === ri).map((g, k) => `<div class="srg ${g.win ? 'w' : 'l'}"><span>Game ${k + 1}</span><span>${s.neutral ? 'Neutral' : g.home ? 'Home' : 'Away'}</span><b>${g.win ? 'W' : 'L'}</b><b class="num">${g.us}-${g.them}</b></div>`).join('');
     const title = kind === 'champ' ? 'Champions' : kind === 'lost' ? 'Series lost' : 'Series won';
@@ -3449,7 +3585,9 @@
     startpo() { Core.startPlayoffs(S.SE); S.saved = false; routeByPhase(); },
     playpo() { beginGame(Core.beginLive(S.SE, true)); },
     quickpo() { Core.quickPo(S.SE); routeByPhase(); },
-    simseries() { const s = LG.seriesOfUser(S.L); let n = 0; while (s && !s.done && S.L.phase === 'playoffs' && n++ < 8) Core.quickPo(S.SE); routeByPhase(); },
+    simseries() { const s = LG.seriesOfUser(S.L); let n = 0; poSnapTake(); while (s && !s.done && S.L.phase === 'playoffs' && n++ < 8) Core.quickPo(S.SE); routeByPhase(); },
+    // Every remaining playoff game, until the title or elimination (a run has at most 28 user games).
+    simallpo() { let n = 0; while (S.L.phase === 'playoffs' && n++ < 40) { poSnapTake(); Core.quickPo(S.SE); } markSeenPo(); routeByPhase(); },
     mochoice(d) { const i = +d.i, ok = Core.answerMoment(S.SE, S.G, i); if (!ok) return; showMoment(Object.assign({ idx: i }, S.G.mo.res)); },
     mocont() { momentDone(); },
     moauto() { Core.skipMoment(S.G); momentDone(); },

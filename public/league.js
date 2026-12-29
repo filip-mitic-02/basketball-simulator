@@ -293,7 +293,8 @@
     accumulate(L, G);
     L.poGames = L.poGames || [];
     const us = G.score[G.userSide], them = G.score[1 - G.userSide];
-    L.poGames.push({ round: info.round, opp: info.opp, home: info.userHome, us, them, win: us > them });
+    const ps = G.st[G.userSide].map(x => x.pts || 0), top = ps.indexOf(Math.max(...ps));   // top scorer, display only
+    L.poGames.push({ round: info.round, opp: info.opp, home: info.userHome, us, them, win: us > them, top, tp: ps[top] });
     if (s.done) advancePO(L);
     return { win: us > them, us, them };
   }
