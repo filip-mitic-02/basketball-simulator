@@ -1021,8 +1021,10 @@
     if (['hub', 'po', 'end'].includes(S.screen) && S.sheet && S.sheet.startsWith('h_') && S.L) {
       const L = S.L, k = S.sheet.slice(2), T = { games: 'Recent games', table: 'Standings', stats: 'Season stats', report: 'Team report', awards: 'Awards', bracket: 'Bracket', pogames: 'Playoff games', run: 'Playoff run' };
       const po = L.po && L.po.champ != null ? `<div class="eyebrow">Playoff awards</div>${poAwardsHtml(L)}` : '';
-      const c = k === 'games' ? lastGames() : k === 'table' ? standingsHtml() : k === 'stats' ? statsHtml() : k === 'bracket' ? '<div class="bracket">' + bracketHtml(L) + '</div>' : k === 'pogames' ? poGamesHtml(L) : k === 'run' ? `${pathHtml(L)}<div class="eyebrow" style="margin-top:16px">Playoff games</div>${poGamesHtml(L)}` : k === 'awards' ? `${S.screen === 'end' ? '' : trophyCase(L)}${po}<div class="eyebrow" style="margin-top:14px">Regular season awards</div>${awardsHtml(L)}` : APP ? `<div class="c2">${c2Report(S.user.players, true)}</div>` : teamReport(S.user.players, 'Team report');
-      return `${SHG}<div class="shh"><h2>${T[k] || ''}</h2></div>${c}`;
+      const c = k === 'games' ? (APP ? c3Games() : lastGames()) : k === 'table' ? (APP ? c3Table() : standingsHtml()) : k === 'stats' ? (APP ? c3Stats() : statsHtml()) : k === 'bracket' ? '<div class="bracket">' + bracketHtml(L) + '</div>' : k === 'pogames' ? poGamesHtml(L) : k === 'run' ? `${pathHtml(L)}<div class="eyebrow" style="margin-top:16px">Playoff games</div>${poGamesHtml(L)}` : k === 'awards' ? `${S.screen === 'end' ? '' : trophyCase(L)}${po}<div class="eyebrow" style="margin-top:14px">Regular season awards</div>${awardsHtml(L)}` : APP ? `<div class="c2">${c2Report(S.user.players, true)}</div>` : teamReport(S.user.players, 'Team report');
+      const st0 = APP && k === 'table' ? LG.standings(L).filter(x => x.conf === L.conf[0]).findIndex(x => x.i === 0) + 1 : 0, ord = n => n + (['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');
+      const sub = !APP ? '' : k === 'games' && L.userGames.length ? `${L.rec[0].w}&ndash;${L.rec[0].l}` : k === 'table' && st0 ? `You are <b>${ord(st0)}</b>${L.R.po.conf >= 2 ? ' in the conference' : ''}` : k === 'stats' ? `${L.userGames.length} games &middot; per game` : '';
+      return `${SHG}<div class="shh${APP ? ' c3hh' : ''}"><h2>${T[k] || ''}</h2>${sub ? `<span>${sub}</span>` : ''}</div>${APP && ['games', 'table', 'stats'].includes(k) ? `<div class="c3">${c}</div>` : c}`;
     }
     if (S.sheet && S.sheet.startsWith('g_') && S.G) {
       const k = S.sheet.slice(2), T = { rot: 'Substitutions', tac: 'Tactics', team: 'Team stats', box: 'Box score', skip: 'Simulate' };
@@ -1386,17 +1388,66 @@
         <div class="note" style="text-align:center;margin:12px 0">Awards, the standings and your stats are in the bar below.</div>
         <button class="btn pri" style="width:100%;min-height:54px;font-size:20px" data-a="startpo">Start playoffs</button></div>`;
     }
-    const g = LG.nextUserGame(L), o = oppSummary(g.opp);
-    return `${injBar()}<div class="panel hubh"><div class="row" style="justify-content:space-between;align-items:flex-end;flex-wrap:nowrap"><div><div class="muted" style="font-family:var(--display);letter-spacing:.12em;text-transform:uppercase;font-size:13px">${esc(S.teamName)} &middot; game ${L.day + 1} of ${L.R.games}</div><div class="rec led num">${r.w}&ndash;${r.l}</div></div>
-        <div style="text-align:right"><div class="muted" style="font-size:12px">Win streak</div><div class="led num" style="font-size:36px">${L.streak}</div></div></div>
-        <div class="lvbar big"><i style="width:${Math.round(100 * L.day / L.R.games)}%"></i></div>
-        <p class="note" style="margin:0">${r.l > 0 ? 'The undefeated run is over. Keep winning for seeding and the playoffs.' : 'Still undefeated. One loss ends the ' + L.R.games + '-0 chase.'}</p></div>
-      <div class="panel opp" style="margin-top:12px"><div class="vs">${g.userHome ? 'Home vs' : 'Away at'}</div>
-        <div class="row" style="flex-wrap:nowrap">${crest(o.t.tm, 40)}<div class="t">${esc(o.t.label)}</div></div>
-        <div class="note">${o.top.map(p => esc(sn(p.name)) + ' (' + dp(p) + ')').join(' &middot; ')}</div>
-        <div class="note">Roster strength <b>${od(o.ovr).toFixed(0)}</b> &middot; yours <b>${od(E.teamOvr(S.user, S.plan)).toFixed(0)}</b></div>
-        <div class="acts"><div class="arow"><button class="abtn main" data-a="play"><b>Coach this game</b><span>Play it possession by possession</span></button><button class="abtn" data-a="quick"><b>Quick sim</b><span>Get the result now</span></button></div>
-        <div class="arow2"><div class="segb"><button data-a="sim10">${IC.ten}Next 10 games</button><button data-a="simall">${IC.end}Rest of season</button></div><div class="segb"><button data-a="gocoach">${IC.tact}Tactics</button>${tradeBtn()}</div>${tradeAdRow()}</div></div></div>`;
+    return c3Hub();
+  }
+
+  // ---------- app: season hub and its sheets ----------
+  const C3IC = {
+    play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 5v14l11-7z" fill="currentColor"/></svg>',
+    fast: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5l7 7-7 7M13 5l7 7-7 7"/></svg>',
+    home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/></svg>',
+    away: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13l18-7-7 18-2-8z"/></svg>'
+  };
+  // The user's team has no club crest: an amber badge with its initials (a crest from the shop can replace it later).
+  const teamMono = (name, size) => { const w = String(name || 'My Team').trim().split(/\s+/).filter(Boolean); const t = (w.length > 1 ? w[0][0] + w[1][0] : (w[0] || 'MT').slice(0, 2)).toUpperCase();
+    return `<span class="c3mono" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.38)}px;border-radius:${Math.round(size * 0.27)}px">${esc(t)}</span>`; };
+  const clubName = t => esc(String(t.label).replace(/^\d{4}(-\d{2})? /, ''));
+  const recOf = (L, i) => { const x = LG.standings(L).find(s => s.i === i); return x ? x.w + '&ndash;' + x.l : ''; };
+  function c3Hub() {
+    const L = S.L, r = L.rec[0], N = L.R.games, UG = L.userGames, gp = r.w + r.l;
+    const last10 = UG.slice(-10), dots = Array.from({ length: 10 }, (_, j) => { const g = last10[j]; return g ? `<i class="${g.win ? 'W' : 'L'}">${g.win ? 'W' : 'L'}</i>` : '<i class="e"></i>'; }).join('');
+    let run = 0; const lw = UG.length ? UG[UG.length - 1].win : true; for (let k = UG.length - 1; k >= 0 && UG[k].win === lw; k--) run++;
+    const stk = run ? `<span class="stk ${lw ? 'W' : 'L'}">${lw ? G2IC.flame + 'Won ' : 'Lost '}${run}</span>` : '';
+    const season = `<div class="c3sn"><div class="r1"><div><div class="k">${esc(S.teamName)}</div><div class="rec num">${r.w}<i>&ndash;</i>${r.l}</div></div><div class="rt">${stk}<span class="gmn">Game <b>${Math.min(L.day + 1, N)}</b> of ${N}</span></div></div>
+      <div class="form"><span>Last 10</span><div class="dots">${dots}</div></div><div class="prog"><i style="width:${100 * L.day / N}%"></i></div>
+      <div class="msg">${r.l ? 'The ' + N + '-0 run is over. Play for seeding.' : 'Still undefeated. One loss ends the ' + N + '-0 chase.'}</div></div>`;
+    const g = LG.nextUserGame(L), o = oppSummary(g.opp), myO = od(E.teamOvr(S.user, S.plan)), opO = od(o.ovr), dif = myO - opO;
+    const next = `<div class="c3ng"><div class="hd">${g.userHome ? C3IC.home : C3IC.away}Next game &middot; ${g.userHome ? 'Home' : 'Away'}<span>Game ${L.day + 1}</span></div>
+      <div class="mu"><div class="t">${teamMono(S.teamName, 44)}<b>${esc(S.teamName)}</b><small>${r.w}&ndash;${r.l}</small></div><span class="vs">VS</span><div class="t">${crest(o.t.tm, 44)}<b>${clubName(o.t)}</b><small>${esc(String(o.t.season))} &middot; ${recOf(L, g.opp)}</small></div></div>
+      <div class="str"><div class="lb"><b class="me">${myO}</b><span>Roster strength</span><b>${opO}</b></div><div class="bar"><i style="flex:${myO}"></i><i class="o" style="flex:${opO}"></i></div><div class="note">${dif > 0 ? 'You are the stronger team by ' + dif + '.' : dif < 0 ? 'They are stronger by ' + -dif + '.' : 'An even matchup.'}</div></div>
+      <div class="kh">Their key players</div><div class="kp">${o.top.map(p => `<div class="p"><span class="jw">${avatar(p.name, o.t.tm, 26, dp(p), p.pos, o.t.season)}</span><span class="tx"><b>${esc(g2Last(p.name))}</b>${c2Ov(dp(p))}</span></div>`).join('')}</div></div>`;
+    const ts = Core.tradeState(S.SE);
+    const tiles = [`<button data-a="sim10">${IC.ten}Next 10</button>`, `<button data-a="simall">${IC.end}Rest of<br>season</button>`, `<button data-a="gocoach">${IC.tact}Tactics</button>`, ts.open ? `<button data-a="gotrade">${IC.trade}Trade<em>${ts.left} left</em></button>` : ''].filter(Boolean);
+    const acts = `<div class="c3ac"><button class="co" data-a="play"><span class="pi">${C3IC.play}</span><span><b>Coach this game</b><small>Possession by possession</small></span></button><button class="qs" data-a="quick">${C3IC.fast}Quick sim</button></div>
+      <div class="c3mo" style="grid-template-columns:repeat(${tiles.length},1fr)">${tiles.join('')}</div>${tradeAdRow()}`;
+    return `${injBar()}<div class="c3">${season}${next}${acts}</div>`;
+  }
+  function c3Games() {
+    const L = S.L, r = L.rec[0], gs = L.userGames.slice().reverse(), gp = r.w + r.l, T = L.teams, P = S.user.players;
+    if (!gs.length) return '<div class="c3empty"><b>No games yet</b><span>Your results show up here after the first game.</span></div>';
+    const pf = r.pf / gp, pa = r.pa / gp, m = pf - pa;
+    const sum = `<div class="c3sum"><div><b class="g">${r.w}&ndash;${r.l}</b><span>Record</span></div><div><b class="a">${m >= 0 ? '+' : '&minus;'}${Math.abs(m).toFixed(1)}</b><span>Avg margin</span></div><div><b>${pf.toFixed(1)}</b><span>Pts per game</span></div></div>`;
+    return sum + `<div class="c3gl">${gs.map(g => { const t = T[g.opp], top = g.top != null && P[g.top] ? `<span class="tp">${esc(g2Last(P[g.top].name))} ${g.tp} pts</span>` : '';
+      return `<div class="c3gr"><span class="n">${g.day + 1}</span><span class="wl ${g.win ? 'W' : 'L'}">${g.win ? 'W' : 'L'}</span><span class="op">${crest(t.tm, 28)}<div><b>${clubName(t)}</b><small>${g.home ? 'Home' : 'Away'} &middot; ${esc(String(t.season))}${top ? ' &middot; ' : ''}${top}</small></div></span><span class="sc"><b class="num">${g.us}&ndash;${g.them}${g.ot ? ' OT' : ''}</b><small class="${g.win ? 'p' : 'm'}">${g.us >= g.them ? '+' : '&minus;'}${Math.abs(g.us - g.them)}</small></span></div>`; }).join('')}</div>`;
+  }
+  function c3Table() {
+    const L = S.L, multi = L.R.po.conf >= 2, all = S.standAll || !multi, seeds = L.R.po.seeds || 8, T = L.teams;
+    const st = LG.standings(L).filter(x => all || x.conf === L.conf[0]), cnt = {};
+    const seg = multi ? `<div class="c3seg"><button class="${all ? '' : 'on'}" data-a="stand" data-v="0">My conference</button><button class="${all ? 'on' : ''}" data-a="stand" data-v="1">Full league</button></div>` : '';
+    const row = (x, k) => { const r = (cnt[x.conf] = (cnt[x.conf] || 0) + 1), me = x.i === 0, d = x.diff / Math.max(1, x.w + x.l);
+      return `${(!all || !multi) && k === seeds ? '<div class="c3pol">Playoff line</div>' : ''}<div class="c3st ${me ? 'me' : ''} ${r <= seeds ? 'po' : ''}"><span class="rk">${all ? k + 1 : r}</span>${me ? teamMono(S.teamName, 22) : crest(T[x.i].tm, 22)}<span class="tm">${me ? '' : `<small>${esc(String(T[x.i].season))}</small>`}${me ? esc(S.teamName) : clubName(T[x.i])}</span><span class="v">${x.w}</span><span class="v">${x.l}</span><span class="v d ${d > 0.05 ? 'p' : d < -0.05 ? 'm' : ''}">${d > 0.05 ? '+' : d < -0.05 ? '&minus;' : ''}${Math.abs(d).toFixed(1)}</span></div>`; };
+    return `${seg}<div class="c3st h"><span>#</span><span></span><span>Team</span><span>W</span><span>L</span><span>+/-</span></div><div class="c3tl">${st.map(row).join('')}</div><div class="c3lg"><i></i>Top ${seeds}${multi ? ' in each conference' : ''} make the playoffs</div>`;
+  }
+  const C3SORT = { pts: 'PTS', reb: 'REB', ast: 'AST', fg: 'FG%' };
+  function c3Stats() {
+    const L = S.L, P = S.user.players, A = L.agg, by = C3SORT[S.statSort] ? S.statSort : 'pts';
+    const v = (i, k) => { const a = A[i], g = a.g || 0; return k === 'fg' ? (a.fga ? 100 * a.fgm / a.fga : null) : g ? a[k] / g : null; };
+    const best = k => Math.max(...P.map((_, i) => (k === 'fg' && A[i].fga < 20) ? -1 : (v(i, k) == null ? -1 : v(i, k))));
+    const tops = Object.fromEntries(Object.keys(C3SORT).map(k => [k, best(k)]));
+    const order = P.map((_, i) => i).sort((a, b) => (v(b, by) ?? -1) - (v(a, by) ?? -1));
+    const cell = (i, k) => { const x = v(i, k); return `<span class="v ${k === by ? 's' : ''} ${x != null && x === tops[k] && x > 0 ? 'top' : ''}">${x == null ? '&ndash;' : x.toFixed(1)}</span>`; };
+    return `<div class="c3ps h"><span></span><span>Player</span>${Object.keys(C3SORT).map(k => `<button class="${k === by ? 'on' : ''}" data-a="statsort" data-v="${k}">${C3SORT[k]}${k === by ? ' &#9662;' : ''}</button>`).join('')}</div>
+      <div class="c3pl">${order.map(i => { const p = P[i], a = A[i]; return `<div class="c3ps ${a.g ? '' : 'out'}"><span class="jw">${avatar(p.name, p.fromTm, 28, dp(p), p.pos, p.fromSeason)}</span><span class="nm"><b>${esc(g2Last(p.name))}</b><small>${esc(p.slot)} &middot; ${a.g} G &middot; ${a.g ? (a.sec / 60 / a.g).toFixed(1) : '0.0'} min</small></span>${Object.keys(C3SORT).map(k => cell(i, k)).join('')}</div>`; }).join('')}</div>`;
   }
 
   // ---------- coach panel ----------
@@ -3347,6 +3398,7 @@
       S.acct = null; S.prog = null; S.runs = []; ranksReset(); applyCosmetics(); renderAcct(); render();
     },
     stand(d) { S.standAll = d.v === '1'; render(); },
+    statsort(d) { S.statSort = d.v; refreshSheet(); },
     tempo(d) { if (S.screen === 'game' && !canCoach()) return locked(); S.plan.tempo = d.v; refreshCoach(); },
     off(d) { if (S.screen === 'game' && !canCoach()) return locked(); S.plan.off = d.v; refreshCoach(); },
     def(d) { if (S.screen === 'game' && !canCoach()) return locked(); S.plan.def = d.v; refreshCoach(); },

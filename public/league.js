@@ -174,7 +174,9 @@
     accGame(L, info.home, info.away, G);
     simOthers(L, info.day);
     const win = us > them;
-    L.userGames.push({ day: info.day, opp: info.opp, home: info.userHome, us, them, win, ot: G.ot });
+    // top scorer of the user's team (display only: shown in the app's game list)
+    const ps = G.st[s].map(x => x.pts || 0), top = ps.indexOf(Math.max(...ps));
+    L.userGames.push({ day: info.day, opp: info.opp, home: info.userHome, us, them, win, ot: G.ot, top, tp: ps[top] });
     if (win) { L.streak++; L.longestW = Math.max(L.longestW, L.streak); } else { L.streak = 0; L.unbeaten = false; }
     accumulate(L, G);
     L.day = info.day + 1;
