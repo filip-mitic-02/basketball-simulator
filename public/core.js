@@ -146,22 +146,32 @@
     skipMoment(G);
     const q = G.q;
     E.step(G);
-    G.coachOpen = !G.over && G.q !== q;
+    G.coachOpen = !G.over && G.q !== q; G.subOpen = false;
     afterStep(G);
   }
-  function lineup(SE, G, five) {
-    if (!G.coachOpen || G.over) return false;
+  // Substitutions need a dead ball: a break or timeout (coachOpen), or the coach pausing between possessions,
+  // which is recorded as a 'W' op so the server replays it the same way. Tactics still need a break or timeout.
+  function lineup(SE, G, five, paused) {
+    if (G.over) return false;
+    if (!G.coachOpen && !G.subOpen && !paused) return false;
     midPlan(SE, G);
-    if (!E.setLineup(G, G.userSide, five)) return false;
-    SE.cur.ops.push([G.np | 0, 'L', five.slice()]); return true;
+    const w = !G.coachOpen && !G.subOpen;
+    if (w) G.subOpen = true;
+    if (!E.setLineup(G, G.userSide, five)) { if (w) G.subOpen = false; return false; }
+    if (w) SE.cur.ops.push([G.np | 0, 'W']);
+    // The staff's sub timer restarts, so the automatic rotation does not undo the coach's change a possession later.
+    G.sinceSub[G.userSide] = 0;
+    SE.cur.ops.push([G.np | 0, 'L', five.slice(), 1]); return true;
   }
+  // Feeding a hot hand needs no stoppage, but a new feed only starts once the last one has run out (or at a break).
+  const canFeed = G => !G.over && (G.coachOpen || !(G.feedLeft[G.userSide] > 0));
   function timeout(SE, G) {
     if (G.over) return false;
     midPlan(SE, G);
     if (!E.callTimeout(G, G.userSide)) return false;
     G.coachOpen = true; SE.cur.ops.push([G.np | 0, 'T']); return true;
   }
-  function feed(SE, G, i) { if (!G.coachOpen || G.over) return false; midPlan(SE, G); E.feedPlayer(G, G.userSide, i, 8); SE.cur.ops.push([G.np | 0, 'F', i]); return true; }
+  function feed(SE, G, i) { if (!canFeed(G)) return false; midPlan(SE, G); E.feedPlayer(G, G.userSide, i, 8); SE.cur.ops.push([G.np | 0, 'F', i]); return true; }
   function double(SE, G, i) { if (!G.coachOpen || G.over) return false; midPlan(SE, G); E.doubleTeam(G, G.userSide, i, 8); SE.cur.ops.push([G.np | 0, 'D', i]); return true; }
   function finishLive(SE, G) {
     const r = G.playoff ? LG.finishPlayoffGame(SE.L, G) : LG.finishUserGame(SE.L, G);
@@ -426,21 +436,23 @@
           const side = G.userSide, opp = G.teams[1 - side].players.length;
           for (;;) {
             while (k < list.length && Array.isArray(list[k]) && list[k][0] === (G.np | 0)) {
-              const [, kind, a] = list[k++]; ops++;
+              const [, kind, a, b] = list[k++]; ops++;
               if (G.over) bad('op after end');
               if (kind === 'P') { if (!G.coachOpen) bad('closed'); setPlan(a); }
+              else if (kind === 'W') { if (G.coachOpen || G.subOpen) bad('window'); G.subOpen = true; }
               else if (kind === 'L') {
-                if (!G.coachOpen) bad('closed');
+                if (!G.coachOpen && !G.subOpen) bad('closed');
                 if (!Array.isArray(a) || a.length !== 5 || !a.every(i => isIdx(i, nUser)) || !E.setLineup(G, side, a.slice())) bad('lineup');
+                if (b === 1) G.sinceSub[side] = 0; else if (b !== undefined) bad('lineup');
               } else if (kind === 'T') { if (!E.callTimeout(G, side)) bad('timeout'); G.coachOpen = true; }
-              else if (kind === 'F') { if (!G.coachOpen || !isIdx(a, nUser)) bad('feed'); E.feedPlayer(G, side, a, 8); }
+              else if (kind === 'F') { if (!canFeed(G) || !isIdx(a, nUser)) bad('feed'); E.feedPlayer(G, side, a, 8); }
               else if (kind === 'D') { if (!G.coachOpen || !isIdx(a, opp)) bad('double'); E.doubleTeam(G, side, a, 8); }
               else if (kind === 'M') { if (!applyMoment(G, a)) bad('moment'); }
               else bad('op');
             }
             if (G.over) break;
             skipMoment(G);
-            const q = G.q; E.step(G); G.coachOpen = !G.over && G.q !== q;
+            const q = G.q; E.step(G); G.coachOpen = !G.over && G.q !== q; G.subOpen = false;
             afterStep(G);
             if (G.np > 2500) bad('runaway');
           }
@@ -494,7 +506,7 @@
   return {
     VERSION, DRAFT_ROUNDS, MAX_SKIPS, MAX_BONUS_SPINS, MIN_Y, MAX_Y, MIN_POOL, Invalid,
     prepData, mkTeams, poolOf, validEra, fitPositions, pickable, rollTeam, makePick,
-    origElig, rearrange, fixPicks, createSeason, tradeState, bonusTrade, tradeOffers, tradePositions, tradeLocks, doTrade, TRADE, validPlan, planOf, syncPlan, answerMoment, skipMoment, MO, STATS, offenseFit, quick, quickPo, startPlayoffs, beginLive, step, lineup, timeout, feed, double, finishLive,
+    origElig, rearrange, fixPicks, createSeason, tradeState, bonusTrade, tradeOffers, tradePositions, tradeLocks, doTrade, TRADE, validPlan, planOf, syncPlan, answerMoment, skipMoment, MO, STATS, offenseFit, quick, quickPo, startPlayoffs, beginLive, step, lineup, timeout, feed, canFeed, double, finishLive,
     replay, resultLabel, calcScore, achievements, summarize, poWins, poLosses
   };
 });

@@ -224,3 +224,39 @@ test('trades: any position can be asked for, the last natural player of a positi
   C.quick(SE); let n = 0; while (SE.L.phase === 'season' && n++ < 100) C.quick(SE);
   assert.ok(SE.L.userGames.length > 10);
 });
+test('coach rules: subs at a pause and a feed mid-play need no timeout and replay exactly; tactics still need a stop', () => {
+  const o = { picks: draft(p => p.ovr), pool, seed: 21, hard: false, name: 'T' };
+  const SE = C.createSeason(o); let paused = 0, fed = 0, k = 0;
+  for (let g = 0; g < 4; g++) {
+    const G = C.beginLive(SE, false); G.fast = true;
+    while (!G.over) {
+      C.step(SE, G);
+      if (G.mo.pending) { C.answerMoment(SE, G, 0); continue; }
+      k++;
+      const s = G.userSide;
+      if (k % 23 === 0 && !G.coachOpen && !G.over) {
+        const on = G.on[s], bench = G.teams[s].players.map((_, i) => i).filter(i => !on.includes(i) && G.st[s][i].pf < G.R.fo && !(G.out && G.out[s][i]));
+        if (bench.length) {
+          const f = on.slice(); f[k % 5] = bench[0];
+          assert.equal(C.lineup(SE, G, f), false, 'no subs while the clock runs');
+          if (C.lineup(SE, G, f, true)) paused++;
+        }
+      }
+      if (k % 31 === 0 && !G.coachOpen && !G.over && C.canFeed(G)) {
+        assert.ok(C.feed(SE, G, G.on[s][0])); fed++;
+        assert.equal(C.feed(SE, G, G.on[s][1]), false, 'one feed at a time between stoppages');
+      }
+      if (k % 37 === 0 && !G.coachOpen && !G.over) assert.equal(C.double(SE, G, G.on[1 - s][0]), false, 'a double-team still needs a stop');
+    }
+    C.finishLive(SE, G);
+  }
+  finishSeason(SE);
+  assert.ok(paused >= 3 && fed >= 3, 'paused subs ' + paused + ', feeds ' + fed);
+  assert.ok(SE.log.some(c => c[0] === 'lg' && c[1].some(op => op[1] === 'W')), 'a pause that subs is logged');
+  assert.ok(SE.log.every(c => c[0] !== 'lg' || c[1].every(op => op[1] !== 'L' || op[3] === 1)), 'new lineup ops restart the staff sub timer');
+  const R = C.replay(o, JSON.parse(JSON.stringify(SE.log)));
+  assert.equal(R.L.rec[0].w, SE.L.rec[0].w); assert.equal(R.L.rec[0].l, SE.L.rec[0].l); assert.equal(R.L.phase, SE.L.phase);
+  assert.throws(() => C.replay(o, [['lg', [[5, 'L', [0, 1, 2, 3, 5]]]]]), /closed/, 'a sub with no stop and no pause is rejected');
+  assert.throws(() => C.replay(o, [['lg', [[5, 'F', 0], [6, 'F', 1]]]]), /feed/, 'a second feed while one runs is rejected');
+  assert.throws(() => C.replay(o, [['lg', [[5, 'P', { tempo: 'fast' }]]]]), /closed/, 'tactics with no stop are rejected');
+});

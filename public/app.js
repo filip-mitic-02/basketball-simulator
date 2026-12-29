@@ -1826,14 +1826,18 @@
   function beginGame(G) {
     S.G = G;
     S.boxT = 0;
-    S.live = { timer: null, playing: false, speed: 1, tab: 'rot', sel: null, fed: 0, run: { t: -1, pts: 0 }, alert: '', window: true, winLabel: 'Pre-game', runAlerted: false, foulAlerted: {} };
+    S.live = { timer: null, playing: false, speed: g2Speed(), tab: 'rot', sel: null, fed: 0, run: { t: -1, pts: 0 }, alert: '', window: true, winLabel: 'Pre-game', runAlerted: false, foulAlerted: {}, gt: 'game', dism: {}, fseen: {}, kmp: g2Kmp(), card: null, pop: null, pf: 'all', stv: 'box', spots: {}, kmDone: null };
     S.screen = 'game'; render(); window.scrollTo(0, 0);
   }
   const mySide = () => S.G.userSide;
   const canCoach = () => S.live.window && S.G.coachOpen && !S.G.over;
-  SCREENS.game = () => APP ? `<div id="alerts"></div><div id="sb" class="sb"></div>
-    <div class="gpan"><div class="gph"><span class="eyebrow">Play by play</span><button class="chip" data-a="ctoggle">Court</button></div><div class="ctcourt" id="court">${courtSvg()}<div class="ctft" id="ctft"></div></div><div class="feed" id="feed"></div></div>
-    <div id="gbar"><div class="ctrl" id="ctrl"></div><nav id="gnav"></nav></div>` : `<div id="alerts"></div><div id="sb" class="sb"></div>
+  // In the app, substitutions also open whenever the coach pauses between possessions (a dead ball); tactics need a timeout or a break.
+  const canSub = () => !S.G.over && (canCoach() || (APP && !S.live.playing && S.G.np > 0 && !(S.G.mo && S.G.mo.pending)));
+  const canFeedNow = () => !S.G.over && (APP ? Core.canFeed(S.G) : canCoach());
+  SCREENS.game = () => APP ? `<div class="g2"><div id="sb" class="g2sb"></div>
+    <div class="g2mid" id="gmid"><div id="gview"><div id="kmc"></div><div class="ctcourt g2court" id="court">${courtSvg()}<div class="ctft" id="ctft"></div></div><div class="g2tick" id="tick"></div></div>
+    <div id="gtab" class="g2tabc" hidden></div><div id="gplays" hidden><div class="g2flt" id="gflt"></div><div class="feed g2feed" id="feed"></div></div></div>
+    <div id="gbar" class="g2bar"><div id="ctrl" class="g2ctrl"></div><nav id="gnav" class="g2nav"></nav></div><div id="g2pop"></div></div>` : `<div id="alerts"></div><div id="sb" class="sb"></div>
     <div class="gm"><div class="panel"><div class="eyebrow">Court <button class="chip" data-a="ctoggle" style="margin-left:auto">Show / hide</button></div><div class="ctcourt" id="court">${courtSvg()}<div class="ctft" id="ctft"></div></div><div class="eyebrow" style="margin-top:14px">Play by play</div><div class="feed" id="feed"></div><div class="ctrl" id="ctrl"></div></div>
     <div class="panel"><div id="sidetabs"></div><div id="sidebody"></div><div class="ctrl" id="sidectl"></div></div></div>`;
   AFTER.game = () => { S.live.fed = 0; ctInit(); updateGame(true); };
@@ -1845,6 +1849,7 @@
     if (e.k === 'miss' || e.k === 'reb' || e.k === 'foul' || e.k === 'sub') cls.push('dim');
     const scoring = e.k === 'make' || (e.k === 'ft' && e.m > 0);
     if (scoring && e.t === side) cls.push('big');
+    if (scoring) cls.push('scr');
     const sc = scoring ? `${e.sc[side]}-${e.sc[1 - side]}` : '';
     return `<div class="ev ${cls.join(' ')}"><div class="tm">${e.q > 4 ? 'OT' : 'Q' + e.q} ${mmss(e.c)}</div><div class="tx">${esc(E.describe(G, e))}</div><div class="sc">${sc}</div></div>`;
   }
@@ -1855,7 +1860,7 @@
     const sb = document.getElementById('sb'); if (!sb) return;
     const T = G.teams;
     const tm = (t, align) => `<div class="tm ${t === side ? 'me' : 'opp'} ${align}"><div class="tn">${t === side ? esc(S.teamName) : esc(T[t].label)}</div><div class="sc led num">${G.score[t]}</div><div class="qs num">${(G.qs[t] || []).join(' &middot; ')}&nbsp;</div><div class="qs">Timeouts ${G.to[t]} &middot; Team fouls ${G.tf[t]}</div></div>`;
-    sb.innerHTML = tm(1, '') + `<div class="mid"><div class="qn">${G.over ? 'Final' : (G.q > 4 ? 'Overtime ' + (G.q - 4) : 'Quarter ' + G.q)}</div><div class="clk led num" id="clk">${mmss(Math.max(0, Math.round(shownClock())))}</div><div class="qs">${G.playoff ? 'Playoffs' : 'Regular season'} &middot; away @ home</div></div>` + tm(0, 'r');
+    if (APP) sb.innerHTML = g2Sb(); else sb.innerHTML = tm(1, '') + `<div class="mid"><div class="qn">${G.over ? 'Final' : (G.q > 4 ? 'Overtime ' + (G.q - 4) : 'Quarter ' + G.q)}</div><div class="clk led num" id="clk">${mmss(Math.max(0, Math.round(shownClock())))}</div><div class="qs">${G.playoff ? 'Playoffs' : 'Regular season'} &middot; away @ home</div></div>` + tm(0, 'r');
     const feed = document.getElementById('feed');
     if (full) feed.innerHTML = '';
     const log = G.log; let h = '';
@@ -1864,12 +1869,12 @@
     if (h) feed.insertAdjacentHTML('afterbegin', h);
     live.fed = log.length;
     { const cf = Math.max(base0, live.cd || 0); courtFeed(log.slice(cf), cf, full); live.cd = log.length; }
-    const spd = [1, 2, 4, 8].map(s => `<button class="chip ${live.speed === s ? 'on' : ''}" data-a="speed" data-v="${s}" title="${s === 1 ? 'Real time' : s + 'x real time'}">${s}x</button>`).join('');
-    if (APP) setHTML('ctrl', G.over ? '<button class="btn pri" data-a="finish">Continue</button>' :
-      `${live.playing ? '<button class="btn pri" data-a="pause">Pause</button>' : '<button class="btn pri" data-a="resume">' + (G.np ? 'Resume' : 'Start') + '</button>'}<div class="spd">${spd}</div><button class="btn amb" data-a="timeout" ${G.to[side] <= 0 ? 'disabled' : ''}>Timeout <b>${G.to[side]}</b></button>`);
+    const spd = G2SP.map(s => `<button class="chip ${live.speed === s ? 'on' : ''}" data-a="speed" data-v="${s}" title="${s}x real time">${s}x</button>`).join('');
+    if (APP) setHTML('ctrl', g2Ctrl());
     else setHTML('ctrl', G.over ? '<button class="btn pri" data-a="finish">Continue</button>' :
       `${live.playing ? '<button class="btn pri" data-a="pause">Pause</button>' : '<button class="btn pri" data-a="resume">' + (!G.np ? 'Start game' : live.window ? 'Resume game' : 'Resume') + '</button>'}${spd}
        <button class="btn" data-a="skipq">Sim to end of quarter</button><button class="btn" data-a="skipg">Sim to final</button>`);
+    if (APP) { renderSide(); return; }
     let banner = '';
     if (live.window && !G.over) banner += `<div class="banner win">Coaching window open (${esc(live.winLabel)}). Make your changes, then ${G.np ? "resume" : "start"} the game.</div>`;
     else if (!G.over) banner += '<div class="banner lockb" style="background:#141b27;border-color:var(--line2);color:var(--mute)">Changes are locked while the clock runs. You can coach at quarter breaks or by calling a timeout.</div>';
@@ -1877,8 +1882,272 @@
     setHTML('alerts', banner);
     renderSide();
   }
+  // ---------- APP COACH MODE (v2 layout) ----------
+  // Display only: nothing here changes the simulation. Hot and cold come from the play-by-play of this game, scaled to the league's scoring.
+  const G2SP = [4, 8, 16];
+  const G2SPOT = { PG: [50, 82], SG: [83, 62.5], SF: [17, 62.5], PF: [72, 24.5], C: [28, 24.5] };
+  const G2IC = {
+    play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 5v14l11-7z" fill="currentColor"/></svg>',
+    pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg>',
+    skip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l7 6-7 6zM11 6l7 6-7 6z" fill="currentColor"/><path d="M20 5v14"/></svg>',
+    lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+    flame: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.5 2.5c.6 3.4-1.9 5-1.9 7.6 0 1.4 1 2.4 2.2 2.4 1.5 0 2.4-1.2 2.2-3 2.4 1.7 3.6 4.1 3.6 6.4A6.6 6.6 0 0 1 12 22.5 6.6 6.6 0 0 1 5.4 15.9c0-4.6 4-7.2 7.1-13.4z" fill="currentColor"/></svg>',
+    ice: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="M12 2.5v19M3.8 7.2l16.4 9.6M20.2 7.2 3.8 16.8"/><path d="M9.3 4.2 12 6l2.7-1.8M9.3 19.8 12 18l2.7 1.8M4.2 10.6l2.9-.4-.9-3M19.8 13.4l-2.9.4.9 3M4.2 13.4l2.9.4-.9 3M19.8 10.6l-2.9-.4.9-3"/></svg>',
+    run: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>',
+    whistle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="14" r="5"/><path d="M13 11l8-4M14 15h7"/></svg>',
+    x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+    game: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 5v14"/><circle cx="12" cy="12" r="2.6"/></svg>',
+    rot: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 4v14M4 15l3 3 3-3"/><path d="M17 20V6M14 9l3-3 3 3"/></svg>',
+    tac: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>',
+    stats: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 20V11M12 20V4M19 20v-6"/></svg>',
+    plays: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/></svg>',
+    tempo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 16a8 8 0 0 1 16 0"/><path d="M12 16l4-5"/></svg>',
+    off: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c3 3 3 13 0 16M12 4c-3 3-3 13 0 16"/></svg>',
+    def: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/></svg>',
+    focus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/></svg>',
+  };
+  const G2OI = {
+    balanced: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M16 6v20M8 26h16M6 12h20"/><path d="M6 12l-3 7h6zM26 12l-3 7h6z"/></svg>',
+    inside: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="10" y="4" width="12" height="16" rx="1"/><path d="M16 29v-6M13 26l3 3 3-3"/><circle cx="16" cy="8" r="1.6" fill="currentColor"/></svg>',
+    threes: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 6v6a12 12 0 0 0 24 0V6"/><circle cx="16" cy="27" r="2.2" fill="currentColor"/><circle cx="16" cy="8" r="1.6" fill="currentColor"/></svg>',
+    ballmove: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="16" cy="6" r="3"/><circle cx="6" cy="24" r="3"/><circle cx="26" cy="24" r="3"/><path d="M13.5 8.5 8 21M18.5 8.5 24 21M9 24h14" stroke-dasharray="2.5 3"/></svg>',
+    iso: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="16" cy="20" r="4" fill="currentColor"/><path d="M16 14V5M12 9l4-4 4 4"/><circle cx="6" cy="10" r="2"/><circle cx="26" cy="10" r="2"/></svg>',
+    man: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="10" r="3"/><circle cx="23" cy="10" r="3"/><circle cx="9" cy="22" r="3" fill="currentColor"/><circle cx="23" cy="22" r="3" fill="currentColor"/><path d="M9 13v6M23 13v6"/></svg>',
+    zone: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="4" y="6" width="24" height="20" rx="2" stroke-dasharray="3 3"/><circle cx="11" cy="12" r="2.5" fill="currentColor"/><circle cx="21" cy="12" r="2.5" fill="currentColor"/><circle cx="8" cy="21" r="2.5" fill="currentColor"/><circle cx="16" cy="21" r="2.5" fill="currentColor"/><circle cx="24" cy="21" r="2.5" fill="currentColor"/></svg>',
+    press: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 24l10-10 10 10M6 16l10-10 10 10"/></svg>',
+  };
+  function g2Speed() { let v = 8; try { v = +localStorage.getItem('ps_speed') || 8; } catch (e) { } return G2SP.includes(v) ? v : 8; }
+  function g2Kmp() { try { return localStorage.getItem('ps_kmp') !== '0'; } catch (e) { return true; } }
+  // Seconds of game time since tip-off, overtime included.
+  function g2At(G, e) { const R = G.R, q = e.q || 1; return q <= 4 ? (q - 1) * R.q + (R.q - e.c) : 4 * R.q + (q - 5) * R.ot + (R.ot - e.c); }
+  // Recent form of every player of side t: hot = 3 of his last 4 shots, or 8+ points in the last three minutes (NBA; scaled
+  // by the league's scoring, 6 in the EuroLeague); cold = his last 4 shots missed, or 2+ turnovers in the last three minutes.
+  function g2Form(G, t) {
+    const live = S.live, key = t + ':' + G.log.length;
+    if (live.fk && live.fk[t] === key) return live.fv[t];
+    const P = G.teams[t].players, k = (G.R.avgPts || 112) / 112, need = Math.round(8 * k);
+    const o = P.map(() => ({ shots: [], pts: 0, tov: 0 }));
+    const now = G.log.length ? g2At(G, G.log[G.log.length - 1]) : 0;
+    for (const e of G.log) {
+      if (e.t !== t || e.p == null || !o[e.p]) continue;
+      const x = o[e.p];
+      if (e.k === 'make' || e.k === 'miss') x.shots.push(e.k === 'make');
+      if (now - g2At(G, e) <= 180) { if (e.k === 'make') x.pts += e.pts || 0; else if (e.k === 'ft') x.pts += e.m || 0; else if (e.k === 'tov') x.tov++; }
+    }
+    const res = o.map(x => {
+      const l4 = x.shots.slice(-4), m4 = l4.filter(Boolean).length;
+      const hp = x.pts >= need, hs = l4.length === 4 && m4 >= 3 && l4[3];
+      const hot = hp || hs, cold = !hot && ((l4.length === 4 && m4 === 0) || x.tov >= 2);
+      return { hot, cold, why: hot ? (hp ? x.pts + ' points in the last 3 minutes' : m4 + ' of his last 4 shots') : cold ? (x.tov >= 2 ? x.tov + ' turnovers in the last 3 minutes' : 'Missed his last 4 shots') : '' };
+    });
+    live.fk = live.fk || []; live.fv = live.fv || []; live.fk[t] = key; live.fv[t] = res;
+    return res;
+  }
+  // Energy colour: green, yellow-green, yellow, orange, red, blended in between.
+  function g2En(e) {
+    const st = [[100, [34, 197, 94]], [75, [163, 214, 52]], [60, [250, 204, 21]], [42, [251, 146, 60]], [25, [239, 68, 68]], [0, [200, 30, 30]]];
+    e = Math.max(0, Math.min(100, e));
+    for (let k = 0; k < st.length - 1; k++) { const [a, ca] = st[k], [b, cb] = st[k + 1]; if (e <= a && e >= b) { const u = (a - e) / (a - b); return 'rgb(' + ca.map((v, j) => Math.round(v + (cb[j] - v) * u)).join(',') + ')'; } }
+    return 'rgb(34,197,94)';
+  }
+  const g2Ov = v => `<em class="g2ov ${v >= 85 ? 'g' : v >= 75 ? 's' : 'b'}">${v}</em>`;
+  const g2Fouls = (pf, fo) => `<span class="g2fd ${pf >= fo - 1 ? 'dang' : ''}">${Array.from({ length: fo }, (_, i) => `<i class="${i < pf ? 'f' : ''}"></i>`).join('')}</span>`;
+  const g2Last = n => { const t = String(n).split(' '); return t.length > 1 ? t.slice(1).join(' ') : n; };
+  function g2Avatar(t, i, size) {
+    const G = S.G, p = G.teams[t].players[i], f = g2Form(G, t)[i], en = Math.round(G.en[t][i]), col = g2En(en), r = 29, c = 2 * Math.PI * r;
+    const st = f.hot ? `<span class="g2st hot">${G2IC.flame}</span>` : f.cold ? `<span class="g2st cold">${G2IC.ice}</span>` : '';
+    return `<span class="g2av" style="--sz:${size}px"><span class="g2pos">${esc(p.slot || p.pos || '')}</span><svg class="g2ring" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="${r}" fill="rgba(10,16,28,.55)" stroke="#26314a" stroke-width="4"/><circle cx="32" cy="32" r="${r}" fill="none" stroke="${col}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${(c * en / 100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 32 32)"/></svg>${avatar(p.name, p.fromTm, Math.round(size * 0.75), dp(p), p.pos, p.fromSeason)}${st}<span class="g2en" style="color:${col}">${en}</span></span>`;
+  }
+  function g2Sb() {
+    const G = S.G, side = mySide(), op = 1 - side, R = G.R;
+    const dots = n => `<span class="g2dots">${Array.from({ length: R.to }, (_, i) => `<i class="${i < n ? '' : 'u'}"></i>`).join('')}</span>`;
+    const bon = t => G.tf[1 - t] >= 5 && !G.over ? '<span class="g2bonus">BONUS</span>' : '';
+    const q = G.over ? 'FINAL' : G.q > 4 ? 'OT' + (G.q > 5 ? G.q - 4 : '') : 'Q' + G.q;
+    const lbl = G.playoff ? 'Playoffs' : R.id === 'el' ? 'EuroLeague' : 'Regular season';
+    return `<div class="t me"><div class="nm">${esc(S.teamName)}</div><div class="sc num">${G.score[side]}</div><div class="meta">${dots(G.to[side])}${bon(side)}</div></div>
+      <div class="mid"><div class="q">${q}</div><div class="clk num" id="clk">${mmss(Math.max(0, Math.round(shownClock())))}</div><div class="lbl">${lbl}</div></div>
+      <div class="t op"><div class="nm">${esc(G.teams[op].season + ' ' + G.teams[op].tm)}</div><div class="sc num">${G.score[op]}</div><div class="meta">${bon(op)}${dots(G.to[op])}</div></div>`;
+  }
+  // The card under the scoreboard: an alert that stopped play, or a hot or cold player on the floor.
+  function g2Km() {
+    const G = S.G, live = S.live, side = mySide(), P = G.teams[side].players, open = canCoach(), toLeft = G.to[side] > 0;
+    if (G.over) return '';
+    const card = (cls, ic, title, sub, btn, key) => `<div class="g2km ${cls}"><span class="ic">${ic}</span><div class="tx"><b>${title}</b><span>${sub}</span></div>${btn || ''}${key ? `<button class="no" data-a="g2dism" data-k="${key}" aria-label="Dismiss">${G2IC.x}</button>` : ''}</div>`;
+    const kd = live.kmDone, tob = (lbl, a, i) => a === 'g2feed' ? (kd && kd.i === i ? `<button class="go done" disabled>${G2IC.check}Feeding</button>` : canFeedNow() ? `<button class="go" data-a="g2feed" data-i="${i}">${lbl}</button>` : '') : `<button class="go" data-a="${a}" data-i="${i}">${lbl}</button>`;
+    if (live.alert && live.alertK === 'run' && !live.dism['run']) return card('runk', G2IC.run, 'They are on a ' + live.run.pts + '-0 run', 'A timeout stops it and opens a coaching window.', toLeft && !open ? '<button class="go" data-a="timeout">Timeout</button>' : '', 'run');
+    if (live.alert && live.alertK === 'foul' && live.alertP != null && G.on[side].includes(live.alertP) && !live.dism['f' + live.alertP]) { const i = live.alertP; return card('foulk', G2IC.whistle, esc(g2Last(P[i].name)) + ' has ' + G.st[side][i].pf + ' fouls', 'One more and he fouls out.', tob('Sub out', 'g2sub', i), 'f' + i); }
+    const F = g2Form(G, side), on = G.on[side];
+    // Right after "Feed him" the card stays on that player for a moment to confirm it, whatever his form does next.
+    if (kd && on.includes(kd.i)) return card('hotk' + (kd.fade ? ' fade' : ''), G2IC.flame, esc(g2Last(P[kd.i].name)) + (F[kd.i].hot ? ' is on fire' : ''), 'Gets the ball for the next ' + Math.max(1, G.feedLeft[side] || 8) + ' possessions', tob('Feed him', 'g2feed', kd.i), '');
+    const pick = on.find(i => F[i].cold && !live.dism['c' + i]) ?? on.find(i => F[i].hot && !live.dism['h' + i]);
+    if (pick == null) return '';
+    const f = F[pick], nm = esc(g2Last(P[pick].name));
+    return f.hot ? card('hotk', G2IC.flame, nm + ' is on fire', esc(f.why), tob('Feed him', 'g2feed', pick), 'h' + pick)
+      : card('coldk', G2IC.ice, nm + ' is ice cold', esc(f.why), tob('Sub out', 'g2sub', pick), 'c' + pick);
+  }
+  function g2Tick() {
+    const G = S.G, ev = G.log.slice(-Math.min(G.log.length, 30)).filter(e => e.k !== 'feed' && e.k !== 'dbl').slice(-4).reverse();
+    return ev.map(e => evHtml(G, e)).join('') + '<button class="more" data-a="g2tab" data-v="plays">All plays</button>';
+  }
+  function g2Ctrl() {
+    const G = S.G, live = S.live, side = mySide(), open = canCoach();
+    if (G.over) return '<div class="g2strip">Final</div><div class="g2row one"><button class="btn pri g2cont" data-a="finish">Continue</button></div>';
+    const strip = open ? `<div class="g2strip win">Coaching window &middot; ${esc(live.winLabel || 'make your changes')}</div>`
+      : live.playing ? `<div class="g2strip">Pause to sub &middot; timeout for tactics</div>` : `<div class="g2strip subs">Paused &middot; substitutions open</div>`;
+    return `${strip}<div class="g2row"><button class="g2b to" data-a="timeout" ${G.to[side] <= 0 ? 'disabled' : ''}>Timeout</button>
+      ${live.playing ? `<button class="g2play" data-a="pause" aria-label="Pause">${G2IC.pause}</button>` : `<button class="g2play" data-a="resume" aria-label="${G.np ? 'Resume' : 'Start'}">${G2IC.play}</button>`}
+      <div class="g2rt"><button class="g2b spd" data-a="g2speed">x${live.speed}<small>speed</small></button><button class="g2b skp ${live.pop === 'skip' ? 'on' : ''}" data-a="g2pop" data-v="skip" aria-label="Skip ahead">${G2IC.skip}</button></div></div>`;
+  }
+  function g2Nav() {
+    const gt = S.live.gt || 'game';
+    return [['game', 'Game'], ['rot', 'Lineup'], ['tac', 'Tactics'], ['stats', 'Stats'], ['plays', 'Plays']].map(([k, n]) => `<button class="${gt === k ? 'on' : ''}" data-a="g2tab" data-v="${k}"><span>${G2IC[k]}</span>${n}</button>`).join('');
+  }
+  function g2Lock(what) {
+    const G = S.G, side = mySide();
+    return `<div class="g2lockbar"><span class="ic">${G2IC.lock}</span><div><b>${S.live.playing ? 'Locked while the clock runs' : 'Tactics need a timeout'}</b>${S.live.playing ? 'Call a timeout to change ' + what + ' now.' : 'Subs and feeds work on a pause; tactics need a timeout or a break.'}</div>${G.to[side] > 0 ? '<button class="g2b to" data-a="timeout">Timeout</button>' : ''}</div>`;
+  }
+  function g2Lineup() {
+    const G = S.G, live = S.live, side = mySide(), P = G.teams[side].players, on = G.on[side], st = G.st[side], fo = G.R.fo, open = canSub();
+    const bench = P.map((_, i) => i).filter(i => !on.includes(i));
+    const sel = live.sel != null && P[live.sel] ? live.sel : null, selOn = sel != null && on.includes(sel);
+    let sug = [], tags = {};
+    if (sel != null && selOn) {
+      const grp = s => ({ PG: 'g', SG: 'g', SF: 'f', PF: 'f', C: 'b' }[s] || 'f'), F = g2Form(G, side);
+      const c = bench.filter(i => st[i].pf < fo && !(G.out && G.out[side][i])).map(i => { const same = grp(P[i].pos || P[i].slot) === grp(P[sel].slot || P[sel].pos), en = G.en[side][i];
+        return { i, s: (same ? 30 : 0) + (F[i].hot ? 25 : 0) + en / 4 - (F[i].cold ? 30 : 0), tag: F[i].hot ? 'HOT' : same ? 'SAME POS' : en >= 90 ? 'FRESH' : 'FRESH' }; }).sort((a, b) => b.s - a.s).slice(0, 2);
+      sug = c.map(x => x.i); c.forEach(x => tags[x.i] = x.tag);
+    }
+    const cls = i => sel == null ? '' : i === sel ? 'sel' : sug.includes(i) ? 'sug' : (selOn ? !on.includes(i) : on.includes(i)) ? 'can' : 'dim';
+    const SP = g2Spots(), spotOf = i => G2SPOT[SP[i]] || G2SPOT.PG;
+    const order = on.slice().sort((a, b) => E.POS.indexOf(SP[a]) - E.POS.indexOf(SP[b]));
+    const pj = (i, xy) => { const s = st[i], out = s.pf >= fo, hurt = !!(G.out && G.out[side][i]);
+      return `<button class="g2pj ${cls(i)} ${out || hurt ? 'out' : ''}" ${xy ? `style="left:${xy[0]}%;top:${xy[1]}%"` : ''} data-a="pl" data-i="${i}" data-hold="${i}" ${open ? `data-drag="gl:${i}" data-drop="gl:${i}"` : ''} aria-label="${esc(P[i].name)}">${g2Avatar(side, i, xy ? 64 : 54)}<span class="nm"><i class="nt">${esc(g2Last(P[i].name))}</i>${g2Ov(dp(P[i]))}</span><span class="ln">${hurt ? 'Injured' : out ? 'Fouled out' : s.pts + ' PTS ' + g2Fouls(s.pf, fo)}</span>${tags[i] ? `<span class="tag">${tags[i]}</span>` : ''}</button>`; };
+    const hint = !open ? 'Tap a player and the game pauses so you can sub. Hold a player for his stats.' : sel == null ? 'Tap a player on the floor, then a bench player to swap. Hold a player for his stats.'
+      : `<b>${esc(g2Last(P[sel].name))}</b> selected. ${selOn ? 'Glowing players are the best fits. Tap one to swap.' : 'Tap the player he should replace.'}`;
+    return `<div class="g2ph"><h3>On the floor</h3><span>${sel != null ? (selOn ? 'Pick his replacement' : 'Pick who sits') : 'Energy ring &middot; fouls &middot; form'}</span></div>
+      <div class="g2lc">${COURT_SVG}${order.map(i => pj(i, spotOf(i))).join('')}</div>${g2Warn(on, P)}
+      <div class="g2bh">Bench</div><div class="g2bn">${bench.map(i => pj(i, null)).join('')}</div>${hint ? `<div class="g2hint">${hint}</div>` : ''}`;
+  }
+  // What the five on the floor are missing, as the simulation sees it (roles come from the draft slot).
+  function g2Warn(on, P) {
+    const live = on.filter(i => !(S.G.out && S.G.out[mySide()][i]));
+    const hnd = live.some(i => P[i].guard || (E.traitOf(P[i]) || {}).k === 'maestro'), big = live.some(i => P[i].big);
+    const w = [];
+    if (!hnd) w.push('No guard on the floor: more turnovers and slightly worse shooting.');
+    if (!big && S.plan.off === 'inside') w.push('No big man on the floor: your inside offense loses most of its punch.');
+    return w.length ? `<div class="g2warn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.5v.01"/></svg><div>${w.join('<br>')}</div></div>` : '';
+  }
+  function g2Tactics() {
+    const G = S.G, side = mySide(), opp = 1 - side, plan = S.plan, open = canCoach(), F = fitOf();
+    const P = G.teams[side].players, oppP = G.teams[opp].players;
+    const bst = k => F && F.fit[k] && F.fit[k].rec ? '<span class="g2bst">BEST</span>' : '';
+    const note = cur => F && F.fit[cur] && (F.fit[cur].rec || F.fit[cur].weak) ? ` <b class="fitnote ${F.fit[cur].rec ? 'yes' : 'no'}">${F.fit[cur].rec ? 'Best fit.' : 'Poor fit.'}</b> ${esc(F.fit[cur].why)}` : '';
+    const head = (ic, n, v) => `<div class="g2tch"><span class="tci">${ic}</span><b>${n}</b><span class="tcv">${esc(v)}</span></div>`;
+    const tk = Object.keys(TEMPO_I), ai = Math.max(0, tk.indexOf(plan.tempo));
+    const tempo = `<div class="g2tc">${head(G2IC.tempo, 'Tempo', TEMPO_I[plan.tempo][0])}<div class="g2trk"><div class="l"><i style="width:${ai / (tk.length - 1) * 100}%"></i></div>${tk.map((k, j) => `<button class="nd ${j <= ai ? 'f' : ''} ${k === plan.tempo ? 'on' : ''}" style="left:${j / (tk.length - 1) * 100}%" data-a="tempo" data-v="${k}" aria-label="${TEMPO_I[k][0]}"></button>`).join('')}</div>
+      <div class="g2trl">${tk.map(k => `<button class="${k === plan.tempo ? 'on' : ''}" data-a="tempo" data-v="${k}">${TEMPO_I[k][0]}${bst(k)}</button>`).join('')}</div><div class="tcd">${esc(TEMPO_I[plan.tempo][1])}${note(plan.tempo)}</div></div>`;
+    const tiles = (tbl, cur, act, ic, n) => `<div class="g2tc">${head(ic, n, tbl[cur][0])}<div class="g2tiles" style="grid-template-columns:repeat(${Object.keys(tbl).length},minmax(0,1fr))">${Object.keys(tbl).map(k => `<button class="g2tile ${k === cur ? 'on' : ''}" data-a="${act}" data-v="${k}">${bst(k)}<span class="ti">${G2OI[k] || ''}</span><span class="tl">${tbl[k][0]}</span></button>`).join('')}</div><div class="tcd">${esc(tbl[cur][1])}${note(cur)}</div></div>`;
+    const subs = `<div class="g2tc">${head(G2IC.rot, 'Substitutions', AUTO_I[plan.auto])}<div class="g2seg">${Object.keys(AUTO_I).map(k => `<button class="${k === plan.auto ? 'on' : ''}" data-a="auto" data-v="${k}">${AUTO_I[k]}</button>`).join('')}</div><div class="tcd">${esc(AUTO_D[plan.auto])}</div></div>`;
+    const feedOk = canFeedNow();
+    const mj = i => `<button class="g2mj ${G.feed[side] === i && G.feedLeft[side] > 0 ? 'on' : ''} ${feedOk ? '' : 'off'}" data-a="feed" data-i="${i}">${avatar(P[i].name, P[i].fromTm, 30, dp(P[i]), P[i].pos, P[i].fromSeason)}<span>${esc(g2Last(P[i].name))}</span></button>`;
+    const oc = i => { const n = oppP[i].name.split(' '); return `<button class="g2mj ${G.dbl[side] === i ? 'on' : ''} ${open ? '' : 'off'}" data-a="dbl" data-i="${i}"><span class="oc">${esc(((n[0] || '')[0] || '') + ((n[n.length - 1] || '')[0] || '')).toUpperCase()}</span><span>${esc(g2Last(oppP[i].name))}</span></button>`; };
+    const focus = `<div class="g2tc">${head(G2IC.focus, 'Focus', '')}<div class="fl">Feed the ball to</div><div class="g2mjr">${G.on[side].map(mj).join('')}</div><div class="fl">Double-team</div><div class="g2mjr">${G.on[opp].map(oc).join('')}</div><div class="tcd">Lasts 8 possessions. Feed any time, no timeout needed; a double-team is a tactic and needs a timeout or a break.${G.feedLeft[side] > 0 && G.feed[side] != null ? ' <b class="fitnote yes">' + esc(g2Last(P[G.feed[side]].name)) + ': ' + G.feedLeft[side] + ' left.</b>' : ''}</div></div>`;
+    return `${open ? '' : g2Lock('tactics')}<div class="g2tacs">${focus}<div class="g2tacs ${open ? '' : 'lock'}">${tempo}${tiles(OFF_I, plan.off, 'off', G2IC.off, 'Offense')}${tiles(DEF_I, plan.def, 'def', G2IC.def, 'Defense')}${subs}</div></div>`;
+  }
+  function g2TeamStats() {
+    const G = S.G, side = mySide(), opp = 1 - side;
+    const sum = t => { const o = { fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, reb: 0, oreb: 0, ast: 0, stl: 0, blk: 0, tov: 0, pf: 0, pts: 0 }; G.st[t].forEach(x => Object.keys(o).forEach(k => o[k] += x[k] || 0)); return o; };
+    const a = sum(side), b = sum(opp), pc = (m, n) => n ? (100 * m / n).toFixed(1) + '%' : '-';
+    const row = (lb, x, y, hi) => `<tr><td class="r num ${hi === 1 ? 'lead' : ''}">${x}</td><td class="c">${lb}</td><td class="num ${hi === 2 ? 'lead' : ''}">${y}</td></tr>`;
+    const cmp = (x, y, inv) => x === y ? 0 : ((x > y) !== !!inv ? 1 : 2);
+    const pct = (m1, n1, m2, n2) => cmp(n1 ? m1 / n1 : 0, n2 ? m2 / n2 : 0);
+    return `<div class="tw"><table class="ts"><tr><th class="r">${esc(S.teamName.length > 14 ? S.teamName.slice(0, 13) + '.' : S.teamName)}</th><th class="c"></th><th>${esc(G.teams[opp].season + ' ' + G.teams[opp].tm)}</th></tr>` +
+      row('Points', a.pts, b.pts, cmp(a.pts, b.pts)) + row('Field goals', a.fgm + '/' + a.fga, b.fgm + '/' + b.fga) + row('FG%', pc(a.fgm, a.fga), pc(b.fgm, b.fga), pct(a.fgm, a.fga, b.fgm, b.fga)) +
+      row('3P', a.tpm + '/' + a.tpa + ' &middot; ' + pc(a.tpm, a.tpa), b.tpm + '/' + b.tpa + ' &middot; ' + pc(b.tpm, b.tpa), pct(a.tpm, a.tpa, b.tpm, b.tpa)) +
+      row('FT', a.ftm + '/' + a.fta + ' &middot; ' + pc(a.ftm, a.fta), b.ftm + '/' + b.fta + ' &middot; ' + pc(b.ftm, b.fta), pct(a.ftm, a.fta, b.ftm, b.fta)) +
+      row('Rebounds', a.reb, b.reb, cmp(a.reb, b.reb)) + row('Offensive reb.', a.oreb, b.oreb, cmp(a.oreb, b.oreb)) + row('Assists', a.ast, b.ast, cmp(a.ast, b.ast)) +
+      row('Steals', a.stl, b.stl, cmp(a.stl, b.stl)) + row('Blocks', a.blk, b.blk, cmp(a.blk, b.blk)) + row('Turnovers', a.tov, b.tov, cmp(a.tov, b.tov, true)) + row('Fouls', a.pf, b.pf, cmp(a.pf, b.pf, true)) + '</table></div>';
+  }
+  function g2Stats() {
+    const G = S.G, live = S.live, side = mySide(), opp = 1 - side, v = live.stv || 'box';
+    const seg = `<div class="g2seg2"><button class="${v === 'team' ? 'on' : ''}" data-a="g2stv" data-v="team">Team</button><button class="${v === 'box' ? 'on' : ''}" data-a="g2stv" data-v="box">Box score</button></div>`;
+    if (v === 'team') return seg + g2TeamStats();
+    const bt = S.boxT === 1 ? 1 : 0, t = bt ? opp : side, P = G.teams[t].players, s = G.st[t], F = g2Form(G, t), fo = G.R.fo;
+    const ids = P.map((_, i) => i).filter(i => s[i].sec > 0).sort((a, b) => G.on[t].includes(b) - G.on[t].includes(a) || s[b].pts - s[a].pts);
+    const mi = i => F[i].hot ? `<span class="g2mi hot">${G2IC.flame}</span>` : F[i].cold ? `<span class="g2mi cold">${G2IC.ice}</span>` : '';
+    return seg + `<div class="g2seg2"><button class="${bt === 0 ? 'on' : ''}" data-a="boxteam" data-v="0">${esc(S.teamName)} <b class="num">${G.score[side]}</b></button><button class="${bt === 1 ? 'on' : ''}" data-a="boxteam" data-v="1">${esc(G.teams[opp].season + ' ' + G.teams[opp].tm)} <b class="num">${G.score[opp]}</b></button></div>
+      <table class="g2bx"><tr><th>Player</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>FG</th><th>3P</th><th>PF</th></tr>${ids.map(i => `<tr class="${G.on[t].includes(i) ? 'oc' : ''}"><td><span class="bxn">${esc(g2Last(P[i].name))}${mi(i)}</span></td><td>${Math.round(s[i].sec / 60)}</td><td><b>${s[i].pts}</b></td><td>${s[i].reb}</td><td>${s[i].ast}</td><td>${s[i].fgm}/${s[i].fga}</td><td>${s[i].tpm}/${s[i].tpa}</td><td class="${s[i].pf >= fo - 1 ? 'bad' : ''}">${s[i].pf}</td></tr>`).join('')}</table>`;
+  }
+  function g2Card(i) {
+    const G = S.G, side = mySide(), p = G.teams[side].players[i], s = G.st[side][i], f = g2Form(G, side)[i], en = Math.round(G.en[side][i]), col = g2En(en), on = G.on[side].includes(i), open = canCoach();
+    const pc = (m, a) => a ? Math.round(100 * m / a) + '%' : '-', hurt = !!(G.out && G.out[side][i]), out = s.pf >= G.R.fo;
+    const st = f.hot || f.cold ? `<div class="g2cs ${f.hot ? 'hot' : 'cold'}"><span class="ic">${f.hot ? G2IC.flame : G2IC.ice}</span><div><b>${f.hot ? 'On fire' : 'Ice cold'}</b><span>${esc(f.why)}.</span></div></div>` : '';
+    const act = hurt || out ? '' : on ? `<button class="g2b pri" data-a="g2cardsub" data-i="${i}">Sub him out</button><button class="g2b ${canFeedNow() ? '' : 'off'}" data-a="feed" data-i="${i}">Feed him the ball</button>` : `<button class="g2b pri" data-a="g2cardsub" data-i="${i}">Sub him in</button><span></span>`;
+    return `<div class="g2dim" data-a="g2close"></div><div class="g2sheet"><div class="grab"></div><div class="g2ch">${g2Avatar(side, i, 64)}<div><b>${esc(p.name)}</b><small>${esc(p.slot || p.pos)} &middot; ${dp(p)} OVR &middot; ${esc(p.fromSeason + ' ' + p.fromTm)} &middot; ${hurt ? 'injured' : out ? 'fouled out' : on ? 'on the floor' : 'on the bench'}</small></div><button class="x" data-a="g2close" aria-label="Close">${G2IC.x}</button></div>${st}
+      <div class="g2cg"><div><b>${Math.round(s.sec / 60)}</b><span>Min</span></div><div><b>${s.pts}</b><span>Pts</span></div><div><b>${s.reb}</b><span>Reb</span></div><div><b>${s.ast}</b><span>Ast</span></div>
+      <div><b>${s.fgm}/${s.fga}</b><span>FG ${pc(s.fgm, s.fga)}</span></div><div><b>${s.tpm}/${s.tpa}</b><span>3PT</span></div><div><b>${s.ftm}/${s.fta}</b><span>FT</span></div><div><b>${s.tov}</b><span>TO</span></div></div>
+      <div class="g2cb">Energy <span class="b"><i style="width:${en}%;background:${col}"></i></span><b style="color:${col}">${en}</b></div>
+      <div class="g2cb">Fouls ${g2Fouls(s.pf, G.R.fo)} <b>${s.pf} of ${G.R.fo}</b></div>
+      ${act ? `<div class="g2ca">${act}</div>` : ''}${!canSub() && S.live.playing && act ? '<div class="g2hint">Subbing pauses the game.</div>' : ''}</div>`;
+  }
+  function g2Pop() {
+    const G = S.G, live = S.live;
+    if (live.card != null && G.teams[mySide()].players[live.card]) return g2Card(live.card);
+    if (live.pop !== 'skip' || G.over) return '';
+    const late = G.q > 4 || (G.q === 4 && G.clock <= 120);
+    return `<div class="g2dim" data-a="g2close"></div><div class="g2skipm"><div class="h">Speed</div><div class="g2spd">${G2SP.map(s => `<button class="${live.speed === s ? 'on' : ''}" data-a="speed" data-v="${s}">x${s}</button>`).join('')}</div>
+      <div class="h">Skip ahead</div>
+      <button class="o main" data-a="g2skip" data-v="q"><span class="ic">${G2IC.skip}</span><div><b>To the next break</b><span>End of ${G.q > 4 ? 'overtime' : 'Q' + G.q} &middot; coaching window opens</span></div></button>
+      <button class="o" data-a="g2skip" data-v="late" ${late ? 'disabled' : ''}><span class="ic">${G2IC.skip}</span><div><b>To the last 2 minutes</b><span>${late ? 'Already there' : 'Q4 2:00 &middot; play the finish yourself'}</span></div></button>
+      <button class="o" data-a="g2skip" data-v="g"><span class="ic">${G2IC.skip}</span><div><b>To the final</b><span>Sims the rest of the game at once</span></div></button>
+      <button class="tg2" data-a="g2kmp"><div><b>Pause on key moments</b><span>Opponent runs and foul trouble</span></div><span class="g2sw ${live.kmp ? 'on' : ''}"></span></button></div>`;
+  }
+  function g2Render() {
+    const G = S.G, live = S.live, gt = live.gt || 'game';
+    const v = document.getElementById('gview'), tb = document.getElementById('gtab'), pl = document.getElementById('gplays');
+    if (!v) return;
+    v.hidden = gt !== 'game'; pl.hidden = gt !== 'plays'; tb.hidden = gt === 'game' || gt === 'plays';
+    if (gt === 'game') { setHTML('kmc', g2Km()); setHTML('tick', g2Tick()); }
+    else if (gt === 'rot') setHTML('gtab', g2Lineup());
+    else if (gt === 'tac') setHTML('gtab', g2Tactics());
+    else if (gt === 'stats') setHTML('gtab', g2Stats());
+    else if (gt === 'plays') { const f = document.getElementById('feed'); if (f) f.className = 'feed g2feed f-' + (live.pf || 'all'); setHTML('gflt', [['all', 'All'], ['sc', 'Scoring'], ['me', 'My team']].map(([k, n]) => `<button class="${(live.pf || 'all') === k ? 'on' : ''}" data-a="g2pf" data-v="${k}">${n}</button>`).join('')); }
+    setHTML('gnav', g2Nav());
+    setHTML('g2pop', g2Pop());
+  }
+  // Swap two players by the same rules as tapping one, then the other.
+  // Where each man on the floor stands in the Lineup view. A sub takes the exact spot of the man he replaced; anyone new
+  // (auto-subs, injuries) takes his own position if it is free, otherwise the first free one. Display only.
+  function g2Spots() {
+    const G = S.G, side = mySide(), P = G.teams[side].players, on = G.on[side], sp = S.live.spots || (S.live.spots = {});
+    Object.keys(sp).forEach(k => { if (!on.includes(+k)) delete sp[k]; });
+    const used = {};
+    on.forEach(i => { if (sp[i] && !used[sp[i]]) used[sp[i]] = 1; else delete sp[i]; });
+    on.slice().sort((a, b) => E.POS.indexOf(P[a].slot) - E.POS.indexOf(P[b].slot)).forEach(i => {
+      if (sp[i]) return; let k = P[i].slot; if (!G2SPOT[k] || used[k]) k = E.POS.find(x => !used[x]) || 'PG'; used[k] = 1; sp[i] = k;
+    });
+    return sp;
+  }
+  // Swap one man on the floor for one on the bench. Two men on the floor (or two on the bench) cannot be swapped.
+  function g2Sub(a, b) {
+    const G = S.G, side = mySide(), on = G.on[side], live = S.live;
+    const aOn = on.includes(a), bOn = on.includes(b);
+    if (aOn === bOn) { live.sel = null; renderSide(); return toast(aOn ? 'Both are on the floor. Pick a bench player to bring in.' : 'Both are on the bench. Pick a player on the floor to take out.'); }
+    const outP = aOn ? a : b, inP = aOn ? b : a, sp = g2Spots(), k = sp[outP];
+    if (Core.lineup(S.SE, G, on.map(x => x === outP ? inP : x), !canCoach())) { delete sp[outP]; sp[inP] = k; }
+    live.sel = null; updateGame();
+  }
+  function g2Swap(a, b) {
+    if (!canSub()) return locked();
+    const G = S.G, side = mySide(), on = G.on[side];
+    if (G.st[side][a].pf >= G.R.fo || G.st[side][b].pf >= G.R.fo) return;
+    if (a === b) return;
+    g2Sub(a, b);
+  }
   const GIC = { rot: sv('<path d="M7 4v14M4 15l3 3 3-3"/><path d="M17 20V6M14 9l3-3 3 3"/>'), tac: sv('<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'), team: HUB_IC.stats, box: HUB_IC.games, skip: sv('<path d="m5 5 7 7-7 7M13 5l7 7-7 7"/>') };
   function renderSide() {
+    if (APP) { g2Render(); return; }
     const G = S.G, live = S.live, side = mySide(), opp = 1 - side, plan = S.plan;
     const P = G.teams[side].players, st = G.st[side], on = G.on[side], en = G.en[side];
     const open = canCoach();
@@ -1901,7 +2170,7 @@
         ${sec('Offense', OFF_I, plan.off, 'off')}
         ${sec('Defense', DEF_I, plan.def, 'def')}
         ${sec('Substitutions', AUTO_I, plan.auto, 'auto')}
-        <div class="tsec"><div class="th">Feed the ball to</div><div class="chips">${on.map(i => `<button class="chip ${G.feed[side] === i && G.feedLeft[side] > 0 ? 'on' : ''}" data-a="feed" data-i="${i}">${esc(P[i].name.split(' ').slice(-1)[0])}</button>`).join('')}</div><div class="td">The chosen player gets more shots for the next 8 possessions. A hot hand pays off, a cold one does not.</div></div>
+        <div class="tsec"><div class="th">Feed the ball to</div><div class="chips">${on.map(i => `<button class="chip ${G.feed[side] === i && G.feedLeft[side] > 0 ? 'on' : ''}" data-a="feed" data-i="${i}">${esc(P[i].name.split(' ').slice(-1)[0])}</button>`).join('')}</div><div class="td">The chosen player gets more shots for the next 8 possessions.</div></div>
         <div class="tsec"><div class="th">Double-team</div><div class="chips">${oppOn.map(i => `<button class="chip ${G.dbl[side] === i ? 'on' : ''}" data-a="dbl" data-i="${i}">${esc(oppP[i].name.split(' ').slice(-1)[0])}</button>`).join('')}</div><div class="td">Cuts that player's shooting and forces turnovers for the next 8 possessions, but opens shots for everyone else.</div></div></div>
         <div class="note">A timeout stops play, restores energy to the players on the floor, kills the opponent's run and opens a coaching window.</div>`;
     } else if (live.tab === 'team') {
@@ -1970,7 +2239,7 @@
     return { f: hue > 30 && hue < 64 ? c.d : c.a, t: '#fff' };
   }
   function ctInit() {
-    const live = S.live; let on = true; try { on = localStorage.getItem('ps_court') !== '0'; } catch (e) { }
+    const live = S.live; let on = true; if (!APP) try { on = localStorage.getItem('ps_court') !== '0'; } catch (e) { }
     live.ct = { on, off: mySide(), els: {}, pos: {}, ball: [CT.W / 2, CT.H / 2], basket: ctHoop(mySide()), tm: [] };
     const box = document.getElementById('court'); if (!box) return;
     box.classList.toggle('off', !on);
@@ -2231,9 +2500,20 @@
   }
   function checkAlerts() {
     const G = S.G, live = S.live, side = mySide();
-    if (live.run.t === 1 - side && live.run.pts >= 10 && !live.runAlerted && G.to[side] > 0 && !(G.mo && G.mo.n < Core.MO.max)) { live.runAlerted = true; live.alert = 'The opponent is on a ' + live.run.pts + '-0 run. Call a timeout to stop it and make changes.'; return true; }
-    for (const i of G.on[side]) { if (G.st[side][i].pf === G.R.fo - 1 && !live.foulAlerted[i]) { live.foulAlerted[i] = 1; live.alert = G.teams[side].players[i].name + ' has ' + (G.R.fo - 1) + ' fouls. Call a timeout to sub him out, or leave it to the auto-subs.'; return true; } }
+    if (live.run.t === 1 - side && live.run.pts >= 10 && !live.runAlerted && G.to[side] > 0 && !(G.mo && G.mo.n < Core.MO.max)) { live.runAlerted = true; live.alertK = 'run'; live.alert = 'The opponent is on a ' + live.run.pts + '-0 run. Call a timeout to stop it and make changes.'; return true; }
+    for (const i of G.on[side]) { if (G.st[side][i].pf === G.R.fo - 1 && !live.foulAlerted[i]) { live.foulAlerted[i] = 1; live.alertK = 'foul'; live.alertP = i; live.alert = G.teams[side].players[i].name + ' has ' + (G.R.fo - 1) + ' fouls. Call a timeout to sub him out, or leave it to the auto-subs.'; return true; } }
     return false;
+  }
+  // A player turning hot or cold on the floor: true once per streak (the card under the scoreboard shows it).
+  function g2NewForm() {
+    const G = S.G, live = S.live, side = mySide(), F = g2Form(G, side); let fresh = false;
+    F.forEach((f, i) => {
+      if (!f.hot) { delete live.fseen['h' + i]; delete live.dism['h' + i]; }
+      if (!f.cold) { delete live.fseen['c' + i]; delete live.dism['c' + i]; }
+      const k = f.hot ? 'h' + i : f.cold ? 'c' + i : null;
+      if (k && G.on[side].includes(i) && !live.fseen[k]) { live.fseen[k] = 1; fresh = true; }
+    });
+    return fresh;
   }
   function stepOnce() { const G = S.G, b = G.log.length; Core.step(S.SE, G); runTrack(G.log.slice(b)); }
   function openWindow(label) { S.live.window = true; S.live.winLabel = label; S.live.sel = null; }
@@ -2246,7 +2526,8 @@
     if (G.over) { live.playing = false; updateGame(); gameOverModal(); return; }
     if (G.q !== q) { live.playing = false; openWindow('end of ' + (q <= 4 ? 'Q' + q : 'overtime')); updateGame(); return; }
     if (G.mo && G.mo.pending) { live.playing = false; updateGame(); showMoment(); return; }
-    if (checkAlerts()) { live.playing = false; updateGame(); return; }
+    if (checkAlerts() && (!APP || live.kmp)) { live.playing = false; updateGame(); return; }
+    if (APP) g2NewForm();
     startClock(c0, G.clock, dt); const info = courtFeed(G.log.slice(b0), b0, false, dt * 1000); live.cd = G.log.length;
     // the play is written up when the game clock reaches the moment it happened, never before
     const lead = Math.max(info.lead, Math.round(dt * 1000 / (live.speed || 1)));
@@ -2270,6 +2551,7 @@
     while (!G.over && !cond() && n++ < 3000) stepOnce();
     live.alert = '';
     if (!G.over && G.q !== q) openWindow('end of ' + (q <= 4 ? 'Q' + q : 'overtime'));
+    if (APP) g2NewForm();
     updateGame();
     if (G.over) gameOverModal();
   }
@@ -2338,12 +2620,105 @@
       ${res ? '' : '<p class="mo-how">' + (pd.kind === 'foul' ? 'Pick one. The right call depends on how much better he is than your bench and how deep in trouble he is.' : pd.kind === 'hot' ? 'Pick one. It affects the next ten possessions, and the right call depends on how good and how fresh he is.' : 'Pick one play. It affects the next ten possessions, and the best choice depends on who is on your floor right now.') + '</p>'}<div class="mo-opts">${pd.opts.map(opt).join('')}</div>${verdict}
       <div class="ctrl">${res ? '<button class="btn pri" data-a="mocont">Continue</button>' : '<button class="btn" data-a="moauto">Skip: let the staff decide</button>'}</div>`;
   }
+  // ---------- app: moments as a bottom sheet ----------
+  const MO2IC = {
+    duel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 17.5 3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2"/><path d="M9.5 6.5 21 18v3h-3L6.5 9.5M11 5l-6 6M8 8 4 4M5 3 3 5"/></svg>',
+    clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg>',
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'
+  };
+  // [label, what it does, neutral tag] - the tag says what a choice needs, never whether it fits.
+  const MO2 = {
+    iso: ['Feed the star', 'Your best scorer goes one-on-one.', 'Needs a superstar'],
+    pnr: ['Pick and roll', 'Ball handler and a big run a two-man game.', 'Needs passers'],
+    three: ['Spot-up threes', 'Space the floor and take open threes.', 'Needs shooters'],
+    foul: ['Attack and draw fouls', 'Drive at the rim and get to the line.', 'Needs slashers'],
+    timeout: ['Timeout and reset', 'Stop play, rest your players. Costs one timeout.', 'Always safe'],
+    press: ['Full-court press', 'Pressure the ball the length of the court.', 'Needs quick hands'],
+    zone: ['Pack the paint (zone)', 'Make them shoot from outside.', 'Needs shot blockers'],
+    double: ['Double their star', 'Two defenders on their best scorer. Opens a shot for someone else.', 'Risky'],
+    hfeed: ['Keep feeding him', 'Run the next plays through him.', 'Needs a fresh star'],
+    hspread: ['Spread the ball', 'Move it around and let the defense chase.', 'Needs passers'],
+    hrest: ['Timeout: calm things down', 'Rest everyone and reset. Costs one timeout.', 'Costs a timeout'],
+    fsit: ['Sit him until the next quarter', 'He goes to the bench for the rest of the quarter.', 'For role players'],
+    fshort: ['Short rest, four minutes', 'A quick breather, then the staff decides again.', 'Middle road'],
+    fride: ['Ride with him', 'No limits: he stays in unless he fouls out.', 'For a real star']
+  };
+  const g2Ini = n => String(n || '').split(/\s+/).filter(Boolean).map(w => w[0]).slice(0, 2).join('').toUpperCase();
+  const MO2N = ['', 'One', 'Two', 'Three', 'Four'];
+  function mo2Head(k, ey, title, sub, ic) {
+    const G = S.G, ctx = (G.q > 4 ? 'OT' : 'Q' + G.q) + ' &middot; ' + mmss(Math.max(0, Math.round(G.clock)));
+    return `<div class="mo2h ${k}"><span class="bdg">${ic}</span><div class="hx"><div class="ey">${ey}<span>${ctx}</span></div><h2>${title}</h2><p>${sub}</p></div></div>`;
+  }
+  const mo2Foot = (res, note) => res ? '<div class="mo2f"><button class="cont" data-a="mocont">Continue</button></div>'
+    : '<div class="mo2f"><button class="skip" data-a="moauto">Let the staff decide</button></div>' + (note ? '<div class="mo2n">Pick one. It shapes the next 10 possessions.</div>' : '');
+  const mo2Verdict = (cls, title, txt) => ({ cls, title, txt });
+  // The outcome screen: one result, clearly not another choice. The options are gone; the pick is repeated small underneath.
+  function mo2Result(v, call, extra) {
+    const ic = v.cls === 'win' ? MO2IC.check : v.cls === 'lose' ? G2IC.x : G2IC.whistle;
+    return `<div class="mo2r ${v.cls}"><span class="ri">${ic}</span><div class="rl">Outcome</div><div class="rt">${v.title}</div><div class="rx">${v.txt}</div>${extra || ''}<div class="rc"><span>Your call</span><b>${call}</b></div></div>`;
+  }
+  function mo2Duel(pd, done) {
+    const G = S.G, u = G.userSide, o = 1 - u, a = G.teams[u].players[pd.mine], b = G.teams[o].players[pd.theirs];
+    const att = pd.mode === 'attack', res = done && done.type === 'duel' ? done : null, an = esc(g2Last(a.name)), bn = esc(g2Last(b.name));
+    const head = att ? mo2Head('k-amb', 'Matchup &middot; attack', 'Win the matchup', 'Pick the category where your scorer beats the man guarding him.', MO2IC.duel)
+      : mo2Head('k-amb', 'Matchup &middot; defend', 'Stop their scorer', 'Pick the category where your defender beats the scorer he is guarding.', MO2IC.duel);
+    const face = `<div class="duel2"><div class="dp me"><span class="tg">${att ? 'Your scorer' : 'Your defender'}</span>${avatar(a.name, a.fromTm, 46, dp(a), a.pos, a.fromSeason)}<b>${an}</b><small>${esc(a.slot || a.pos || '')} &middot; ${esc(a.fromSeason + ' ' + a.fromTm)}</small></div><span class="vs">VS</span><div class="dp op"><span class="tg">${att ? 'His defender' : 'The scorer'}</span><span class="oav">${esc(g2Ini(b.name))}</span><b>${bn}</b><small>${esc(b.pos || '')} &middot; ${esc(G.teams[o].season + ' ' + G.teams[o].tm)}</small></div></div>`;
+    const rows = STATS_.map((st, i) => {
+      const x = st[3](a) || 0, y = st[3](b) || 0, ch = res && res.idx === i, w = x > y ? 'w' : x < y ? 'l' : 'e';
+      return `<button class="dr ${ch ? 'chosen' : ''} ${res && !ch ? 'faded' : ''}" data-a="mochoice" data-i="${i}" ${res ? 'disabled' : ''}><span>${st[1]}<i>${st[2]}</i></span><b class="v ${ch ? w : 'me'}">${statCell(a, st)}</b><b class="v ${ch ? (w === 'w' ? 'l' : w === 'l' ? 'w' : 'e') : res ? 'op2' : 'op'}">${res ? statCell(b, st) : '?'}</b></button>`;
+    }).join('');
+    let v = null;
+    if (res) {
+      const r = res.res.win;
+      v = r > 0 ? mo2Verdict('win', 'You win the matchup', att ? an + ' gets easier looks for the next few possessions.' : bn + ' gets tougher shots for the next few possessions.')
+        : r < 0 ? mo2Verdict('lose', 'They win the matchup', att ? an + ' gets harder looks for the next few possessions.' : bn + ' gets easier shots for the next few possessions.')
+        : mo2Verdict('neu', 'Dead even', 'No change for the next few possessions.');
+    }
+    if (res) {
+      const st = STATS_[res.idx], x = st[3](a) || 0, y = st[3](b) || 0;
+      const line = `<div class="rs"><div><small>${an}</small><b class="${x > y ? 'w' : x < y ? 'l' : ''}">${statCell(a, st)}</b></div><em>${st[1]}<i>${st[2]}</i></em><div><small>${bn}</small><b class="${y > x ? 'w' : y < x ? 'l' : ''}">${statCell(b, st)}</b></div></div>`;
+      return head + `<div class="mo2b">${mo2Result(v, st[1], line)}</div>` + mo2Foot(res, false);
+    }
+    return head + `<div class="mo2b">${face}<div class="dh"><span>Category</span><em>${an}</em><em>${bn}</em></div><div class="drs">${rows}</div></div>` + mo2Foot(res, false);
+  }
+  function mo2Call(pd, done) {
+    const G = S.G, u = G.userSide, o = 1 - u, P = G.teams[u].players, res = done && done.type === 'call' ? done : null;
+    const pn = pd.player != null && P[pd.player] ? P[pd.player] : null, diff = G.score[u] - G.score[o];
+    let head;
+    if (pd.kind === 'hot' && pn) head = mo2Head('k-hot', 'Hot hand', esc(pn.name) + ' is rolling', (pd.pts ? pd.pts + ' points in the last few minutes. ' : '') + 'How do you play it?', G2IC.flame);
+    else if (pd.kind === 'foul' && pn) {
+      const pf = G.st[u][pd.player].pf, left = Math.max(1, G.R.fo - pf);
+      head = mo2Head('k-amb', 'Foul trouble', esc(pn.name) + ' has ' + pf + ' fouls', g2Fouls(pf, G.R.fo) + '&nbsp; Still the ' + ['', 'first', 'second', 'third', 'fourth'][Math.min(4, G.q)] + ' quarter. ' + MO2N[Math.min(4, left)] + ' more and he fouls out.', G2IC.whistle);
+    } else if (pd.kind === 'run') head = mo2Head('k-run', 'Opponent run', S.live.run && S.live.run.t === o && S.live.run.pts >= 6 ? 'They are on a ' + S.live.run.pts + '-0 run' : 'They are on a big run', 'You have to answer before it gets away from you.', G2IC.run);
+    else if (pd.kind === 'dry') head = mo2Head('k-ice', 'Cold spell', 'No points in four minutes', 'Your offense has stalled. Pick a way to get going.', G2IC.ice);
+    else if (pd.kind === 'ot') head = mo2Head('k-amb', 'Overtime', 'Five more minutes', 'Pick the play your team starts with.', MO2IC.clock);
+    else head = mo2Head('k-amb', 'Crunch time', (diff > 0 ? 'Up ' + diff : diff < 0 ? 'Down ' + -diff : 'Tied') + ', under two minutes', 'Pick the play your team runs on the next possessions.', MO2IC.clock);
+    const star = pd.kind === 'run' ? G.on[o].map(i => G.teams[o].players[i]).sort((x, y) => (y.usg || 0) * y.ovr - (x.usg || 0) * x.ovr)[0] : null;
+    const opt = (op, i) => {
+      const t = MO2[op.id] || [op.label, '', ''], ch = res && res.idx === i;
+      let d = t[1];
+      if (op.id === 'timeout') d = 'Stop play, rest your players. Costs one timeout (' + G.to[u] + ' left).';
+      if (op.id === 'double' && star) d = 'Two defenders on ' + esc(star.name) + '. Opens a shot for someone else.';
+      const who = op.who && op.who.length ? `<span class="who">${op.who.map(j => `<span><i>${esc(g2Ini(P[j].name))}</i>${esc(g2Last(P[j].name))}</span>`).join('')}</span>` : '';
+      return `<button class="mo2o ${ch ? 'chosen' : ''} ${res && !ch ? 'faded' : ''} ${op.off ? 'off' : ''}" data-a="mochoice" data-i="${i}" ${res || op.off ? 'disabled' : ''}>${ch ? `<span class="ck">${MO2IC.check}</span>` : ''}<span class="t"><b>${esc(t[0])}</b>${!ch && t[2] ? `<span class="fit">${t[2]}</span>` : ''}</span><span class="d">${d}</span>${who}${op.off ? '<span class="d off">No timeouts left</span>' : ''}</button>`;
+    };
+    let v = null;
+    if (res) {
+      const b = res.res.b || 0, nx = 'The next few possessions will show how it works out.';
+      v = pd.kind === 'hot' || pd.kind === 'foul' ? (b > 0.03 ? mo2Verdict('win', 'Good read', nx) : b < -0.03 ? mo2Verdict('lose', 'Poor read for this player', nx) : mo2Verdict('neu', 'Decision made', nx))
+        : pd.kind === 'run' ? mo2Verdict('neu', 'Play called', nx)
+        : b > 0.03 ? mo2Verdict('win', 'Good read', 'This lineup suits it. ' + nx) : b < -0.03 ? mo2Verdict('lose', 'Poor fit for this lineup', nx) : mo2Verdict('neu', 'Play called', nx);
+    }
+    if (res) { const o = pd.opts[res.idx] || {}; return head + `<div class="mo2b">${mo2Result(v, esc((MO2[o.id] || [o.label])[0]))}</div>` + mo2Foot(res, true); }
+    return head + `<div class="mo2b">${pd.opts.map(opt).join('')}</div>` + mo2Foot(res, true);
+  }
   function showMoment(done) {
     const m = S.G.mo, pd = m && m.pending;
     closeModal();
     if (!pd && !done) return;
     const src = pd || S.live.moShown;
     S.live.moShown = src;
+    if (APP) { document.body.insertAdjacentHTML('beforeend', `<div class="modal mo2wrap"><div class="mo2"><div class="grab"></div>${src.type === 'duel' ? mo2Duel(src, done) : mo2Call(src, done)}</div></div>`); return; }
     document.body.insertAdjacentHTML('beforeend', `<div class="modal moment"><div class="box">${src.type === 'duel' ? duelHtml(src, done) : callHtml(src, done)}</div></div>`);
   }
   function momentDone() {
@@ -2609,7 +2984,7 @@
     };
     S.screen = 'sim'; app.innerHTML = simPanel(L); setTimeout(step, 85);
   }
-  function locked() { const el = document.getElementById('alerts'); if (el) { el.insertAdjacentHTML('beforeend', '<div class="banner">Locked. You can make changes at quarter breaks or by calling a timeout.</div>'); } }
+  function locked() { if (APP) { toast('Locked. Call a timeout to make changes.'); return; } const el = document.getElementById('alerts'); if (el) { el.insertAdjacentHTML('beforeend', '<div class="banner">Locked. You can make changes at quarter breaks or by calling a timeout.</div>'); } }
 
   // ---------- actions ----------
   const ACTIONS = {
@@ -2925,9 +3300,9 @@
     mochoice(d) { const i = +d.i, ok = Core.answerMoment(S.SE, S.G, i); if (!ok) return; showMoment(Object.assign({ idx: i }, S.G.mo.res)); },
     mocont() { momentDone(); },
     moauto() { Core.skipMoment(S.G); momentDone(); },
-    resume() { if (S.sheet && S.sheet.startsWith('g_')) { S.sheet = null; refreshSheet(); } const live = S.live; if (S.G.over || live.playing) return; if (S.G.mo && S.G.mo.pending) { showMoment(); return; } live.playing = true; live.window = false; live.alert = ''; live.sel = null; live.timer = setTimeout(loop, 50); updateGame(); },
+    resume() { if (S.sheet && S.sheet.startsWith('g_')) { S.sheet = null; refreshSheet(); } const live = S.live; live.card = null; live.pop = null; if (S.G.over || live.playing) return; if (S.G.mo && S.G.mo.pending) { showMoment(); return; } live.playing = true; live.window = false; live.alert = ''; live.sel = null; live.timer = setTimeout(loop, 50); updateGame(); },
     pause() { S.live.playing = false; stopLive(); updateGame(); },
-    speed(d) { setSpeed(+d.v); updateGame(); },
+    speed(d) { setSpeed(+d.v); try { localStorage.setItem('ps_speed', String(+d.v)); } catch (e) { } updateGame(); },
     skipq() { const q = S.G.q; S.live.playing = false; stopLive(); simUntil(() => S.G.q !== q); },
     skipg() { S.live.playing = false; stopLive(); simUntil(() => false); },
     tab(d) { S.live.tab = d.v; renderSide(); },
@@ -2959,17 +3334,46 @@
     },
     boxteam(d) { S.boxT = +d.v; renderSide(); },
     gsheet(d) { S.sheet = 'g_' + d.v; if (d.v !== 'skip') S.live.tab = d.v; refreshSheet(); renderSide(); },
+    g2tab(d) { const live = S.live; if (!live) return; live.gt = d.v; live.card = null; live.pop = null; if (d.v !== 'rot') live.sel = null; g2Render(); const m = document.getElementById('gmid'); if (m) m.scrollTop = 0; },
+    g2speed() { const live = S.live, k = G2SP.indexOf(live.speed); ACTIONS.speed({ v: G2SP[(k + 1) % G2SP.length] }); },
+    g2pop(d) { const live = S.live; live.card = null; live.pop = live.pop === d.v ? null : d.v; g2Render(); },
+    g2close() { const live = S.live; if (!live) return; live.pop = null; live.card = null; g2Render(); },
+    g2skip(d) {
+      const live = S.live, G = S.G; live.pop = null;
+      if (d.v === 'q') return ACTIONS.skipq();
+      if (d.v === 'g') return ACTIONS.skipg();
+      if (G.q > 4 || (G.q === 4 && G.clock <= 120)) return g2Render();
+      live.playing = false; stopLive();
+      simUntil(() => S.G.q > 4 || (S.G.q === 4 && S.G.clock <= 120));
+      if (!S.G.over && !S.G.coachOpen) { S.live.window = false; updateGame(); }
+    },
+    g2kmp() { const live = S.live; live.kmp = !live.kmp; try { localStorage.setItem('ps_kmp', live.kmp ? '1' : '0'); } catch (e) { } g2Render(); },
+    g2dism(d) { S.live.dism[d.k] = 1; g2Render(); },
+    g2sub(d) { if (!canSub()) { if (S.live.playing && !S.G.over) ACTIONS.pause(); else return locked(); } const live = S.live; live.gt = 'rot'; live.sel = +d.i; live.card = null; g2Render(); },
+    g2feed(d) {
+      const G = S.G, side = mySide(), i = +d.i, live = S.live;
+      if (!canFeedNow() || !Core.feed(S.SE, G, i)) return ACTIONS.feed(d);
+      const tok = live.kmDone = { i }; live.card = null; updateGame();
+      const later = (ms, f) => setTimeout(() => { if (S.live === live && live.kmDone === tok) { f(); if (S.screen === 'game') g2Render(); } }, ms);
+      later(1600, () => { tok.fade = true; });
+      later(2100, () => { live.dism['h' + i] = 1; live.kmDone = null; });
+    },
+    g2to(d) { ACTIONS.timeout(); if (!canCoach()) return; const live = S.live; if (d.v === 'g2sub') { live.gt = 'rot'; live.sel = +d.i; } else if (d.v === 'g2feed') live.gt = 'tac'; g2Render(); },
+    g2cardsub(d) { ACTIONS.g2sub(d); },
+    g2stv(d) { S.live.stv = d.v; g2Render(); },
+    g2pf(d) { S.live.pf = d.v; g2Render(); },
     gskip(d) { S.sheet = null; refreshSheet(); renderSide(); if (d.v === 'q') ACTIONS.skipq(); else ACTIONS.skipg(); },
     pl(d) {
-      if (!canCoach()) return locked();
+      if (!canSub()) { if (APP && S.live.playing && !S.G.over) ACTIONS.pause(); else return locked(); }
       const G = S.G, live = S.live, side = mySide(), i = +d.i, on = G.on[side];
       if (G.st[side][i].pf >= G.R.fo) return;
       if (live.sel == null) { live.sel = i; renderSide(); return; }
       if (live.sel === i) { live.sel = null; renderSide(); return; }
       const a = live.sel, aOn = on.includes(a), bOn = on.includes(i);
+      if (APP) return g2Sub(a, i);
       if (aOn === bOn) { live.sel = i; renderSide(); return; }
       const outP = aOn ? a : i, inP = aOn ? i : a;
-      Core.lineup(S.SE, G, on.map(x => x === outP ? inP : x));
+      Core.lineup(S.SE, G, on.map(x => x === outP ? inP : x), !canCoach());
       live.sel = null; updateGame();
     },
     timeout() {
@@ -2978,7 +3382,13 @@
       live.playing = false; stopLive();
       if (Core.timeout(S.SE, G)) { live.run = { t: -1, pts: 0 }; live.alert = ''; openWindow('timeout'); updateGame(); }
     },
-    feed(d) { if (!canCoach()) return locked(); Core.feed(S.SE, S.G, +d.i); updateGame(); },
+    feed(d) {
+      const G = S.G, side = mySide(), i = +d.i;
+      if (!canFeedNow()) { if (APP && !G.over && G.feedLeft[side] > 0) { const f = G.teams[side].players[G.feed[side]]; return toast((f ? g2Last(f.name) : 'He') + ' already gets the ball: ' + G.feedLeft[side] + ' possessions left.'); } return locked(); }
+      if (!Core.feed(S.SE, G, i)) return;
+      if (APP) S.live.card = null;
+      updateGame();
+    },
     dbl(d) { if (!canCoach()) return locked(); Core.double(S.SE, S.G, +d.i); updateGame(); },
     finish() {
       closeModal();
@@ -3051,7 +3461,7 @@
     dragJust = Date.now();
     const t = ok ? dropAt(e.clientX, e.clientY) : null, [k, a] = d.key.split(':');
     if (!t || t === d.el) {   // dropped nowhere (or back on himself): just turn the highlight off
-      if (k === 'dc' && S.D) { S.D.mv = null; S.D.mvMsg = null; render(); } else if (k === 'ln') { S.lsel = null; render(); }
+      if (k === 'dc' && S.D) { S.D.mv = null; S.D.mvMsg = null; render(); } else if (k === 'ln') { S.lsel = null; render(); } else if (k === 'gl' && S.live) { S.live.sel = null; g2Render(); }
       return;
     }
     const [k2, b, kk] = t.dataset.drop.split(':');
@@ -3060,6 +3470,7 @@
       S.D.mv = null; if (k2 === 'dc') courtMove(+a, null, +b); else if (k2 === 'dp') courtMove(+a, b, null, +kk || 0);
     }
     else if (k === 'ln' && k2 === 'ln' && S.plan) { S.lsel = null; lineupSwap(+a, +b); render(); }
+    else if (k === 'gl' && k2 === 'gl' && S.G && S.screen === 'game') { g2Swap(+a, +b); }
   }
   document.addEventListener('pointerdown', e => {
     const el = e.target.closest && e.target.closest('[data-drag]'); if (!el || (e.button != null && e.button > 0)) return;
@@ -3077,6 +3488,7 @@
       d.key = d.el.dataset.drag; const [k, a] = d.key.split(':');
       if (k === 'dc' && S.D && S.D.mv !== +a) { S.D.mv = +a; S.D.mvMsg = null; render(); }
       else if (k === 'ln' && S.lsel !== +a) { S.lsel = +a; render(); }
+      else if (k === 'gl' && S.live && S.live.sel !== +a) { S.live.sel = +a; g2Render(); }
       d.el = document.querySelector(`[data-drag="${d.key}"]`) || d.el; d.el.classList.add('dragsrc');
     }
     d.gh.style.transform = `translate(${Math.round(e.clientX - d.w / 2)}px,${Math.round(e.clientY - d.h / 2)}px) scale(1.08)`;
@@ -3086,6 +3498,22 @@
   });
   document.addEventListener('pointerup', e => dragEnd(e, true));
   document.addEventListener('pointercancel', e => dragEnd(e, false));
+  // A pending swap is cancelled by a tap anywhere that is not a player.
+  document.addEventListener('click', e => {
+    if (!APP || S.screen !== 'game' || !S.live || S.live.sel == null) return;
+    if (e.target.closest && e.target.closest('.g2pj, .g2sheet, .g2skipm, .modal')) return;
+    S.live.sel = null; g2Render();
+  });
+  // In a coached game, holding a player for half a second opens his card.
+  let g2h = null;
+  document.addEventListener('pointerdown', e => {
+    const el = e.target.closest && e.target.closest('[data-hold]'); if (!el || S.screen !== 'game' || !S.live || (e.button != null && e.button > 0)) return;
+    clearTimeout(g2h && g2h.t);
+    g2h = { x: e.clientX, y: e.clientY, i: +el.dataset.hold, t: setTimeout(() => { if (drag && drag.on) return; drag = null; dragJust = Date.now(); const live = S.live; if (!live) return; live.sel = null; live.card = g2h.i; live.pop = null; g2Render(); }, 450) };
+  });
+  document.addEventListener('pointermove', e => { if (g2h && Math.hypot(e.clientX - g2h.x, e.clientY - g2h.y) > 10) { clearTimeout(g2h.t); g2h = null; } });
+  ['pointerup', 'pointercancel'].forEach(n => document.addEventListener(n, () => { if (g2h) { clearTimeout(g2h.t); g2h = null; } }));
+  document.addEventListener('contextmenu', e => { if (S.screen === 'game' && e.target.closest && e.target.closest('[data-hold]')) e.preventDefault(); });
   document.addEventListener('click', e => {
     if (Date.now() - dragJust < 300) { e.preventDefault(); e.stopPropagation(); return; }
     const b = e.target.closest('[data-a]');
