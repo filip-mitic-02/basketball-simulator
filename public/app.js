@@ -36,7 +36,7 @@
 
   const S = {
     screen: 'loading', comp: 'nba', cache: {}, from: 1980, to: 1999, hard: false, teams: [], pool: [], D: null, user: null, plan: null, L: null, G: null, live: null,
-    acct: null, runs: [], board: [], saved: false, teamName: 'My Team', coachBack: 'hub', revealed: false
+    acct: null, runs: [], board: [], saved: false, teamName: (() => { try { return (localStorage.getItem('ps_tname') || '').trim().slice(0, 24) || 'My Team'; } catch (e) { return 'My Team'; } })(), coachBack: 'hub', revealed: false
   };
 
   // ---------- helpers ----------
@@ -1013,6 +1013,7 @@
       return `${SHG}<div class="shh"><h2>Your squad &middot; ${S.D.picks.length}/10</h2></div>${rosterPanel()}${teamReport(S.D.picks, 'Team report')}`;
     }
     if (S.sheet === 'report' && S.D) return `${SHG}${teamReport(S.D.picks, 'Team report')}`;
+    if (S.sheet === 'traits' && S.user) return traitsSheet();
     if (S.sheet === 'starter' && S.user) {
       const P = S.user.players, plan = S.plan, k = S.pickK, cur = plan.starters[k];
       return `${SHG}<div class="shh"><h2>Choose a starter</h2><span class="pill">${esc(P[cur].slot)} spot</span></div><div class="pk">${P.map((p, i) => `<button class="pkr ${i === cur ? 'on' : ''}" data-a="setstarter" data-i="${i}"><span class="pill">${esc(p.slot)}</span>${crest(p.fromTm, 30)}<span class="stn"><b>${esc(sn(p.name))}</b><small>${p.fromSeason} ${esc(p.fromTm)}${injOf(i) ? ' &middot; out ' + injOf(i) : plan.starters.includes(i) && i !== cur ? ' &middot; starts at ' + esc(P[plan.starters[plan.starters.indexOf(i)]].slot) : ''}</small></span><span class="ovr ${ovrCls(dp(p))}">${dp(p)}</span></button>`).join('')}</div>`;
@@ -1020,7 +1021,7 @@
     if (['hub', 'po', 'end'].includes(S.screen) && S.sheet && S.sheet.startsWith('h_') && S.L) {
       const L = S.L, k = S.sheet.slice(2), T = { games: 'Recent games', table: 'Standings', stats: 'Season stats', report: 'Team report', awards: 'Awards', bracket: 'Bracket', pogames: 'Playoff games', run: 'Playoff run' };
       const po = L.po && L.po.champ != null ? `<div class="eyebrow">Playoff awards</div>${poAwardsHtml(L)}` : '';
-      const c = k === 'games' ? lastGames() : k === 'table' ? standingsHtml() : k === 'stats' ? statsHtml() : k === 'bracket' ? '<div class="bracket">' + bracketHtml(L) + '</div>' : k === 'pogames' ? poGamesHtml(L) : k === 'run' ? `${pathHtml(L)}<div class="eyebrow" style="margin-top:16px">Playoff games</div>${poGamesHtml(L)}` : k === 'awards' ? `${S.screen === 'end' ? '' : trophyCase(L)}${po}<div class="eyebrow" style="margin-top:14px">Regular season awards</div>${awardsHtml(L)}` : teamReport(S.user.players, 'Team report');
+      const c = k === 'games' ? lastGames() : k === 'table' ? standingsHtml() : k === 'stats' ? statsHtml() : k === 'bracket' ? '<div class="bracket">' + bracketHtml(L) + '</div>' : k === 'pogames' ? poGamesHtml(L) : k === 'run' ? `${pathHtml(L)}<div class="eyebrow" style="margin-top:16px">Playoff games</div>${poGamesHtml(L)}` : k === 'awards' ? `${S.screen === 'end' ? '' : trophyCase(L)}${po}<div class="eyebrow" style="margin-top:14px">Regular season awards</div>${awardsHtml(L)}` : APP ? `<div class="c2">${c2Report(S.user.players, true)}</div>` : teamReport(S.user.players, 'Team report');
       return `${SHG}<div class="shh"><h2>${T[k] || ''}</h2></div>${c}`;
     }
     if (S.sheet && S.sheet.startsWith('g_') && S.G) {
@@ -1043,7 +1044,7 @@
     let el = document.getElementById('sheet');
     if (!el) { el = document.createElement('div'); el.id = 'sheet'; el.setAttribute('data-a', 'sheetclose'); el.innerHTML = '<div class="sh" data-a="noop"></div>'; document.body.appendChild(el); }
     if ((S.sheet === 'squad' || S.sheet === 'report') && S.screen !== 'draft') S.sheet = null;
-    if (S.sheet === 'starter' && S.screen !== 'prep' && S.screen !== 'coach') S.sheet = null;
+    if ((S.sheet === 'starter' || S.sheet === 'traits') && !['prep', 'coach', 'hub', 'po', 'end'].includes(S.screen)) S.sheet = null;
     if (S.sheet && S.sheet.startsWith('h_') && !['hub', 'po', 'end'].includes(S.screen)) S.sheet = null;
     if (S.sheet && S.sheet.startsWith('g_') && S.screen !== 'game') S.sheet = null;
     const h = S.sheet ? sheetHtml() : '';
@@ -1249,35 +1250,133 @@
         <div class="bench-h"><span>Bench</span></div><div class="bench lnbench">${bench.map(i => `<div class="bslot">${spot(i, null)}</div>`).join('')}</div>
         <div class="note courthint">${hint}</div></div>`;
   }
+  // ---------- app: pre-season / tactics screen (same look as Coach mode) ----------
+  const C2IC = {
+    pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>',
+    clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+    rep: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V10M10 20V4M15 20v-7M20 20v-4"/></svg>',
+    ok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+    warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.5v.01"/></svg>',
+    star: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8 6.6 19.7l1.1-6.1L3.2 9.4l6.1-.8z" fill="currentColor"/></svg>',
+    minus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg>',
+    plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg>',
+    reset: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6"/><path d="M4 4v4.5h4.5"/></svg>',
+    chev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>'
+  };
+  const C2SPOT = { PG: [50, 80], SG: [83, 59], SF: [17, 59], PF: [72, 23], C: [28, 23] };
+  const c2Ov = v => `<em class="g2ov ${ovrCls(v)}">${v}</em>`;
+  // A player's three-point spacing, the same measure the simulation uses (0 = never shoots, 1+ = a real shooter).
+  const c2Spc = p => Math.max(0, Math.min(1, ((+p.r3 || 0) - 0.14) / 0.18)) * Math.max(0.3, Math.min(1.2, 0.5 + ((+p.p3 || 0) + 0.03) * 12));
+  const c2Guard = p => p.guard || (E.traitOf(p) || {}).k === 'maestro';
+  function c2Head(prep) {
+    const rep = Report.analyze(S.user.players, S.pool, poolKey());
+    const nm = prep ? `<label class="c2nm"><input type="text" id="tname" value="${esc(S.teamName)}" maxlength="24" aria-label="Team name" autocomplete="off" spellcheck="false">${C2IC.pen}</label>` : `<b class="c2nm">${esc(S.teamName)}</b>`;
+    return `<div class="c2h"><div class="tn"><span>Your team</span>${nm}</div><div class="kp ov"><b>${Math.round(teamAvg())}</b><span>Overall</span></div>${rep && !rep.partial ? `<div class="kp"><b>${rep.wins}</b><span>Proj. wins</span></div>` : ''}</div>`;
+  }
+  const c2Tabs = tab => `<div class="c2t">${[['lineup', 'Lineup', G2IC.rot], ['minutes', 'Minutes', C2IC.clock], ['tactics', 'Tactics', G2IC.tac], ['report', 'Report', C2IC.rep]].map(([k, n, ic]) => `<button class="${tab === k ? 'on' : ''}" data-a="ctab" data-v="${k}">${ic}<span>${n}</span></button>`).join('')}</div>`;
+  function c2Lineup() {
+    const P = S.user.players, on = S.plan.starters, sel = S.lsel, bench = P.map((_, i) => i).filter(i => !on.includes(i));
+    const selOn = sel != null && on.includes(sel), grp = p => c2Guard(p) ? 'g' : p.big ? 'b' : 'w';
+    // Glow the players who fit the selected man's spot: same position first, then the same role (guard / big / wing).
+    const tagOf = i => { if (sel == null || i === sel || on.includes(i) === selOn) return ''; const a = P[sel], b = P[i]; return a.slot === b.slot ? 'Same pos' : grp(a) === grp(b) ? (grp(a) === 'g' ? 'Guard' : grp(a) === 'b' ? 'Big' : 'Wing') : ''; };
+    const cls = i => sel == null ? '' : i === sel ? 'sel' : tagOf(i) ? 'sug' : !selOn && !on.includes(i) ? 'dim' : '';
+    const tok = (i, k) => { const p = P[i], b = k == null, tg = tagOf(i), xy = b ? null : C2SPOT[E.POS[k]];
+      return `<button class="c2p ${cls(i)} ${b ? 'bn' : ''}" ${xy ? `style="left:${xy[0]}%;top:${xy[1]}%"` : ''} data-a="lnsel" data-i="${i}" data-drag="ln:${i}" data-drop="ln:${i}" aria-label="${esc(p.name)}"><span class="jw"><span class="g2pos">${esc(p.slot)}</span>${avatar(p.name, p.fromTm, b ? 34 : 42, dp(p), p.pos, p.fromSeason)}</span><span class="nm">${esc(g2Last(p.name))}${c2Ov(dp(p))}</span>${injOf(i) ? `<span class="inj">Out ${injOf(i)}</span>` : ''}${tg ? `<span class="tag">${tg}</span>` : ''}</button>`; };
+    const five = on.map(i => P[i]), g = five.filter(c2Guard).length, bg = five.filter(p => p.big).length, sh = five.filter(p => c2Spc(p) >= 0.5).length, spc = five.reduce((a, p) => a + c2Spc(p), 0);
+    const role = (n, one, many, w) => `<span class="${w ? 'w' : ''}">${w ? C2IC.warn : C2IC.ok}<b>${n}</b>${n === 1 ? one : many}</span>`;
+    const hint = sel == null ? 'Tap two players to swap them: a starter and a bench player, or two starters to trade spots. Or drag one onto the other.' : `<b>${esc(g2Last(P[sel].name))}</b> selected. Tap a glowing player to sub${selOn ? ', or another starter to trade spots' : ''}.`;
+    return `<div class="g2ph"><h3>Starting five</h3><span>${sel == null ? 'Position &middot; rating' : 'Pick his replacement'}</span></div>
+      <div class="g2lc">${COURT_SVG}${on.map((i, k) => tok(i, k)).join('')}</div>
+      <div class="c2roles">${role(g, 'Guard', 'Guards', !g)}${role(bg, 'Big', 'Bigs', !bg)}${role(sh, 'Shooter', 'Shooters', spc < 1.6)}</div>
+      <div class="g2bh">Bench</div><div class="c2bn">${bench.map(i => tok(i, null)).join('')}</div><div class="g2hint">${hint}</div>`;
+  }
+  function c2Minutes() {
+    const P = S.user.players, plan = S.plan, R = RL(), tot = plan.mins.reduce((a, b) => a + b, 0), sm = plan.starters.reduce((a, i) => a + plan.mins[i], 0);
+    const row = (i, s) => { const p = P[i], pc = Math.round(100 * plan.mins[i] / R.maxMin);
+      return `<div class="c2m ${s ? '' : 'bn'}"><span class="jw">${avatar(p.name, p.fromTm, 30, dp(p), p.pos, p.fromSeason)}</span><div class="mid"><div class="nm">${esc(g2Last(p.name))}${c2Ov(dp(p))}<span class="pp">${esc(p.slot)}</span>${injOf(i) ? `<span class="inj">Out ${injOf(i)}</span>` : ''}</div><input class="c2rng" type="range" min="0" max="${R.maxMin}" step="1" value="${plan.mins[i]}" data-a="mins" data-i="${i}" id="mr${i}" style="--p:${pc}%" aria-label="Minutes for ${esc(p.name)}"></div><div class="ctl"><button data-a="minstep" data-i="${i}" data-d="-1" aria-label="Less">${C2IC.minus}</button><b id="m${i}">${plan.mins[i]}<small>min</small></b><button data-a="minstep" data-i="${i}" data-d="1" aria-label="More">${C2IC.plus}</button></div></div>`; };
+    const stS = plan.starters.slice().sort((a, b) => E.POS.indexOf(P[a].slot) - E.POS.indexOf(P[b].slot)), bench = P.map((_, i) => i).filter(i => !plan.starters.includes(i)).sort((a, b) => plan.mins[b] - plan.mins[a]);
+    return `<div class="c2mt ${tot === R.mins ? 'ok' : tot > R.mins ? 'over' : ''}" id="mtotbox"><div class="top"><span>Minutes per game</span><b><span id="mtot">${tot}</span> <i>/ ${R.mins}</i></b></div><div class="bar"><i id="msb" style="width:${100 * sm / R.mins}%"></i><i class="b" id="mbb" style="width:${100 * (tot - sm) / R.mins}%"></i></div><div class="lg"><span><i></i>Starters <b id="mst">${sm}</b></span><span><i class="b"></i>Bench <b id="mbn">${tot - sm}</b></span></div></div>
+      <div class="c2sh">Starters</div>${stS.map(i => row(i, 1)).join('')}<div class="c2sh">Bench</div>${bench.map(i => row(i, 0)).join('')}
+      <button class="c2lnk" data-a="resetplan">${C2IC.reset}Reset to recommended</button><div class="c2note">Targets guide automatic subs. In close late-game spots your best players stay on.</div>`;
+  }
+  // How the current choice in one tactics group suits this roster, from the same fitted model as the BEST badge
+  // (gain = points per game against Balanced / Man for this roster):
+  // red = poor fit (-1 or worse), amber = a better option exists or a small minus, green = best or a plus, '' = no verdict.
+  function tacState(g, cur, F) {
+    if (!F || (g !== 'off' && g !== 'def')) return { k: '', html: '' };
+    const T = g === 'off' ? OFF_I : DEF_I, f = F.fit[cur], best = F.best[g], base = g === 'off' ? 'balanced' : 'man';
+    const pp = v => (v >= 0 ? '+' : '\u2212') + Math.abs(v).toFixed(1) + ' pts per game';
+    const line = (k, t, why) => `<div class="c2fs ${k}">${k === 'fit' ? C2IC.ok : C2IC.warn}<b>${t}</b>${why ? `<span>${esc(why)}</span>` : ''}</div>`;
+    if (f && f.weak) return { k: 'bad', html: line('bad', 'Poor fit', f.why + ' About ' + pp(f.gain) + '.') };
+    if (best && best !== cur) return { k: 'alt', html: line('alt', T[best][0] + ' fits better', F.fit[best].why + ' About ' + pp(F.fit[best].gain - (f ? f.gain : 0)) + '.') };
+    if (f && f.rec) return { k: 'fit', html: line('fit', 'Best fit', f.why + ' About ' + pp(f.gain) + '.') };
+    if (f) return f.gain >= 0 ? { k: 'fit', html: line('fit', 'Fits your roster', 'About ' + pp(f.gain) + ' for this roster.') }
+      : { k: 'alt', html: line('alt', 'Not ideal', FIT_NEG[cur] + ' About ' + pp(f.gain) + '; ' + T[base][0] + ' is safer.') };
+    if (cur === base) return { k: 'fit', html: line('fit', 'Safe choice', 'No other option has a clear edge for this roster.') };
+    return { k: '', html: '' };   // Isolation: no roster pattern to judge it by
+  }
+  const FIT_NEG = { inside: 'Not much rim presence for the post.', threes: 'Few true shooters for a volume of threes.', ballmove: 'Not enough passers to move the ball.', zone: 'Few shot blockers to hold a zone.', press: 'Few ball hawks for a press.' };
+  const tacMisfits = F => F ? ['off', 'def'].filter(g => /^(alt|bad)$/.test(tacState(g, S.plan[g], F).k)).length : 0;
+  function c2Tactics() {
+    const plan = S.plan, F = fitOf();
+    const bst = k => F && F.fit[k] && F.fit[k].rec ? '<span class="g2bst">BEST</span>' : F && F.fit[k] && F.fit[k].weak ? '<span class="g2bst poor">POOR</span>' : '';
+    const head = (ic, n, v) => `<div class="g2tch"><span class="tci">${ic}</span><b>${n}</b><span class="tcv">${esc(v)}</span></div>`;
+    const tk = Object.keys(TEMPO_I), ai = Math.max(0, tk.indexOf(plan.tempo));
+    const tempo = `<div class="g2tc">${head(G2IC.tempo, 'Tempo', TEMPO_I[plan.tempo][0])}<div class="g2trk"><div class="l"><i style="width:${ai / (tk.length - 1) * 100}%"></i></div>${tk.map((k, j) => `<button class="nd ${j <= ai ? 'f' : ''} ${k === plan.tempo ? 'on' : ''}" style="left:${j / (tk.length - 1) * 100}%" data-a="tempo" data-v="${k}" aria-label="${TEMPO_I[k][0]}"></button>`).join('')}</div>
+      <div class="g2trl">${tk.map(k => `<button class="${k === plan.tempo ? 'on' : ''}" data-a="tempo" data-v="${k}">${TEMPO_I[k][0]}</button>`).join('')}</div><div class="tcd">${esc(TEMPO_I[plan.tempo][1])}</div></div>`;
+    const tiles = (tbl, g, ic, n) => { const cur = plan[g], st = tacState(g, cur, F);
+      return `<div class="g2tc ${st.k}">${head(ic, n, tbl[cur][0])}<div class="g2tiles" style="grid-template-columns:repeat(${Object.keys(tbl).length},minmax(0,1fr))">${Object.keys(tbl).map(k => `<button class="g2tile ${k === cur ? 'on' : ''}" data-a="${g}" data-v="${k}">${bst(k)}<span class="ti">${G2OI[k] || ''}</span><span class="tl">${tbl[k][0]}</span></button>`).join('')}</div><div class="tcd">${esc(tbl[cur][1])}</div>${st.html}</div>`; };
+    const subs = `<div class="g2tc">${head(G2IC.rot, 'Substitutions in games', AUTO_I[plan.auto])}<div class="g2seg">${Object.keys(AUTO_I).map(k => `<button class="${k === plan.auto ? 'on' : ''}" data-a="auto" data-v="${k}">${AUTO_I[k]}</button>`).join('')}</div><div class="tcd">${esc(AUTO_D[plan.auto])}</div></div>`;
+    const n = tacMisfits(F);
+    const ban = n ? `<div class="c2fix"><span class="ic">${C2IC.warn}</span><div><b>${n === 1 ? '1 setting doesn\'t fit' : n + ' settings don\'t fit'}</b><span>Apply the best fit for this roster.</span></div><button data-a="applyrec">Apply</button></div>` : '';
+    return `${ban}<div class="g2tacs">${tempo}${tiles(OFF_I, 'off', G2IC.off, 'Offense')}${tiles(DEF_I, 'def', G2IC.def, 'Defense')}${subs}</div>`;
+  }
+  // Problems the report found, pinned to the category they belong to (one short tag each).
+  const C2HOLE = { sc: 'Short on scoring', pm: 'Few playmakers', rb: 'Thin on the glass', rp: 'Weak rim protection', pd: 'No ball hawks', di: 'Turnovers and fouls' };
+  function c2Tags(a) {
+    const t = {};
+    a.holes.forEach(c => { t[c.k] = C2HOLE[c.k]; });
+    a.syn.forEach(s => { if (s.k === 'usage' && s.pts <= -0.8 && !t.sc) t.sc = 'Scorers share one ball'; if (s.k === 'handler' && !t.pm) t.pm = s.pts <= -0.8 ? 'No real ball handler' : 'Light on ball handling'; });
+    a.list.forEach(c => { if (!t[c.k] && c.pts <= -0.5) t[c.k] = 'Soft spot'; });
+    return t;
+  }
+  function c2Seg(v) {
+    const n = 6, k = Math.abs(v) < 0.05 ? 0 : Math.max(1, Math.min(n, Math.round(Math.abs(v) / 2 * n)));
+    const side = pos => Array.from({ length: n }, (_, j) => { const d = pos ? j + 1 : n - j, on = (pos ? v > 0 : v < 0) && d <= k; return `<i class="${on ? (pos ? 'p' : 'n') : ''}"${on ? ` style="opacity:${(0.55 + 0.45 * d / n).toFixed(2)}"` : ''}></i>`; }).join('');
+    return `<span class="c2sg"><span class="sd">${side(false)}</span><span class="mid"></span><span class="sd">${side(true)}</span></span>`;
+  }
+  function c2Report(P, withHero) {
+    if (S.hard && !S.revealed) return '<div class="c2lock">Hidden in Hard mode until the draft is over. The report would give away the stats.</div>';
+    const a = Report.analyze(P, S.pool, poolKey());
+    if (!a) return '<div class="c2lock">Draft three players and the report shows what your team has and what it is missing.</div>';
+    const tags = c2Tags(a), nTag = Object.keys(tags).length, byName = n => P.find(p => p.name === n);
+    const best = a.list.slice().sort((x, y) => y.pts - x.pts)[0];
+    const lc = c => c.name.toLowerCase();
+    // Headline: the biggest problem (with the main strength when it is a different area), or the strength when nothing is wrong.
+    const tagged = a.list.filter(c => tags[c.k]).sort((x, y) => x.pts - y.pts)[0];
+    const head = !tagged ? (best.pts >= 0.5 ? 'Strong ' + lc(best) + ', no weak spot' : 'No weak spot')
+      : best.pts >= 0.5 && !tags[best.k] ? 'Strong ' + lc(best) + ', ' + tags[tagged.k].toLowerCase() : tags[tagged.k];
+    const sgn = v => (v > 0.05 ? '+' : v < -0.05 ? '&minus;' : '') + Math.abs(v).toFixed(1);
+    const row = c => { const L = byName(c.leader), t = tags[c.k];
+      return `<div class="c2c"><span class="l">${c.short}</span>${c2Seg(c.pts)}<span class="v ${c.pts > 0.05 ? 'p' : c.pts < -0.05 ? 'n' : 'z'}">${sgn(c.pts)}</span><div class="r2"><span class="who">${L ? `<span class="mj">${avatar(L.name, L.fromTm, 24, null, L.pos, L.fromSeason)}</span><b>${esc(g2Last(L.name))}</b>${c.leaderVal != null ? ' &middot; ' + c.leaderVal.toFixed(1) + ' ' + c.unit : ''}` : ''}</span>${t ? `<span class="ch">${C2IC.warn}${t}</span>` : ''}</div></div>`; };
+    const games = RL().games, w = a.partial ? a.count / 10 : Math.max(0, Math.min(1, a.wins / games)), r = 40, c = Math.PI * 2 * r * 0.75;
+    const gauge = `<div class="c2g"><svg viewBox="0 0 104 104" aria-hidden="true"><defs><linearGradient id="c2gg" x1="0" x2="1"><stop offset="0" stop-color="#f59e0b"/><stop offset="1" stop-color="#ffd27a"/></linearGradient></defs><circle cx="52" cy="52" r="${r}" fill="none" stroke="#1e2a40" stroke-width="10" stroke-linecap="round" stroke-dasharray="${c.toFixed(1)} 999" transform="rotate(135 52 52)"/><circle cx="52" cy="52" r="${r}" fill="none" stroke="url(#c2gg)" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(c * w).toFixed(1)} 999" transform="rotate(135 52 52)"/></svg><div><b>${a.partial ? a.count : a.wins}</b><span>${a.partial ? 'of 10' : 'wins'}</span></div></div>`;
+    const tp = P.filter(p => E.traitOf(p));
+    const hero = withHero ? `<div class="c2rh">${gauge}<div class="tx"><span class="vd">${esc(a.partial ? 'Roster not complete' : a.verdict)}</span><h4>${esc(a.partial ? 'Projection unlocks at 10 players' : head)}</h4>${nTag ? `<span class="c2pr">${C2IC.warn}${nTag === 1 ? '1 problem' : nTag + ' problems'}</span>` : `<span class="c2pr ok">${C2IC.ok}No problems</span>`}</div></div>` : '';
+    const tbtn = tp.length ? `<button class="c2tb" data-a="traits"><span class="st">${C2IC.star}</span><span class="tx"><b>${tp.length === 1 ? '1 trait star' : tp.length + ' trait stars'}</b><span>${tp.map(p => esc(g2Last(p.name))).join(', ')}</span></span><span class="fc">${tp.slice(0, 4).map(p => `<span class="mj">${avatar(p.name, p.fromTm, 18, null, p.pos, p.fromSeason)}</span>`).join('')}</span><span class="chev">${C2IC.chev}</span></button>` : '';
+    return `${hero}${tbtn}<div class="c2cat"><div class="sc">Points per game compared with a typical draft</div>${a.list.map(row).join('')}</div>`;
+  }
+  function traitsSheet() {
+    const P = S.user ? S.user.players : [], tp = P.filter(p => E.traitOf(p));
+    return `${SHG}<div class="c2ts"><div class="c2tsh"><span class="st">${C2IC.star}</span><div><b>Trait stars</b><span>Special skills that change games beyond the rating.</span></div></div>${tp.map(p => { const t = E.traitOf(p), T = E.TRAITS[t.k];
+      return `<div class="c2trc"><span class="jw">${avatar(p.name, p.fromTm, 40, dp(p), p.pos, p.fromSeason)}<span class="g2pos">${esc(p.slot)}</span></span><div><div class="nm">${esc(p.name)}${c2Ov(dp(p))}</div><div class="tn">${C2IC.star}${esc(T.name)}</div><p>${esc(T.desc)}</p></div></div>`; }).join('')}<div class="c2note">Traits come from what the player did in his real season.</div></div>`;
+  }
   function appCoach(prep) {
-    const P = S.user.players, plan = S.plan, tot = plan.mins.reduce((a, b) => a + b, 0), F = fitOf(), tab = S.ctab || 'lineup';
-    const rep = Report.analyze(P, S.pool, poolKey());
-    const top = prep ? `<div class="cp-top"><input type="text" id="tname" value="${esc(S.teamName)}" maxlength="24" aria-label="Team name"><div class="cp-sum"><span><b>${teamAvg()}</b>Overall</span>${rep && !rep.partial ? `<span><b>${rep.wins}</b>Proj. wins</span>` : ''}</div></div>` : '';
-    const seg = `<div class="seg cp-tabs">${[['lineup', 'Lineup'], ['minutes', 'Minutes'], ['tactics', 'Tactics'], ['report', 'Report']].map(([k, n]) => `<button class="${tab === k ? 'on' : ''}" data-a="ctab" data-v="${k}">${n}</button>`).join('')}</div>`;
-    let body = '';
-    if (tab === 'lineup' && S.lview === 'court') {
-      body = `${lviewSeg()}${lineupCourt()}`;
-    } else if (tab === 'lineup') {
-      const five = plan.starters.map((pi, k) => {
-        const p = P[pi];
-        return `<button class="strow" data-a="pickstarter" data-k="${k}"><span class="sl">${esc(p.slot)}</span><span class="stw">${crest(p.fromTm, 30)}<span class="stn"><b>${esc(sn(p.name))}</b><small>${p.fromSeason} ${esc(p.fromTm)}${injOf(pi) ? ' &middot; out ' + injOf(pi) : ''}</small></span></span><span class="ovr ${ovrCls(dp(p))}">${dp(p)}</span><span class="stc" aria-hidden="true"></span></button>`;
-      }).join('');
-      body = `${lviewSeg()}<div class="eyebrow">Starting five <span class="eh">tap a player to swap</span></div><div class="five2">${five}</div>
-        <div class="note" style="margin-top:12px">Your starters open every game. Set how long each player plays on the Minutes tab.</div>`;
-    } else if (tab === 'minutes') {
-      const rows = P.map((p, i) => `<div class="rrow"><div class="rtop">${crest(p.fromTm, 22)}<b>${esc(sn(p.name))}</b><span class="pill">${esc(p.slot)}</span>${plan.starters.includes(i) ? '<span class="pill st">Starter</span>' : ''}${injOf(i) ? '<span class="inj">Out ' + injOf(i) + '</span>' : ''}<span class="ovr ${ovrCls(dp(p))}">${dp(p)}</span></div>
-        <div class="mstep"><button class="mb" data-a="minstep" data-i="${i}" data-d="-1" aria-label="Less minutes for ${esc(p.name)}">&minus;</button><div class="mbar"><i id="mb${i}" style="width:${Math.round(100 * plan.mins[i] / RL().maxMin)}%"></i><span class="num mv" id="m${i}">${plan.mins[i]} min</span></div><button class="mb" data-a="minstep" data-i="${i}" data-d="1" aria-label="More minutes for ${esc(p.name)}">+</button></div></div>`).join('');
-      body = `<div class="mtotal sticky ${tot === RL().mins ? 'ok' : tot > RL().mins ? 'over' : ''}" id="mtotbox"><span>Total target minutes</span><b class="num"><span id="mtot">${tot}</span> / ${RL().mins}</b></div>
-        <div class="rlist">${rows}</div>
-        <div class="note">Tap + or - to change by one minute, or hold to go faster. Targets steer automatic substitutions. In close late-game situations your best players stay on regardless.</div>
-        <div style="margin-top:10px"><button class="btn sm" data-a="resetplan">Reset rotation to recommended</button></div>`;
-    } else if (tab === 'tactics') {
-      const recBar = F ? `<div class="recbar"><div><b>Tactics that fit your roster</b><span>${F.best.off || F.best.def ? 'Options marked best fit suit this roster. They update when you change minutes or starters.' : 'No tactic stands out right now. Balanced and Man are a safe choice.'}</span></div>${F.best.off || F.best.def ? `<button class="btn sm pri" data-a="applyrec" ${recMissing(F) ? '' : 'disabled'}>${recMissing(F) ? 'Apply recommended' : 'Applied'}</button>` : ''}</div>` : '';
-      body = `${recBar}${tacticSec('Tempo', TEMPO_I, plan.tempo, 'tempo', null)}${tacticSec('Offense', OFF_I, plan.off, 'off', F)}${tacticSec('Defense', DEF_I, plan.def, 'def', F)}${tacticSec('Substitutions in games', AUTO_I, plan.auto, 'auto', null)}`;
-    } else body = teamReport(P, 'Team report');
+    const tab = S.ctab || 'lineup';
+    const body = tab === 'lineup' ? c2Lineup() : tab === 'minutes' ? c2Minutes() : tab === 'tactics' ? c2Tactics() : c2Report(S.user.players, true);
     const bar = prep ? '<div class="dbar"><div class="dbi"><span class="dbh">Change anything later, even live.</span></div><button class="btn pri" data-a="beginSeason">Start season</button></div>'
-      : '<div class="dbar"><div class="dbi"><span class="dbh">Changes apply from the next game.</span></div><button class="btn pri" data-a="coachBack">Done</button></div>';
-    return `<div class="cp">${top}${S.hard && prep ? '<div class="banner">Hard mode: your players are revealed so you can set the rotation.</div>' : ''}${seg}<div class="cp-body">${body}</div></div>${bar}`;
+      : '<div class="dbar"><div class="dbi"><span class="dbh">Saved for the next game.</span></div><button class="btn pri amb" data-a="coachBack">Done</button></div>';
+    return `<div class="c2">${c2Head(prep)}${S.hard && prep ? '<div class="banner">Hard mode: your players are revealed so you can set the rotation.</div>' : ''}${c2Tabs(tab)}<div class="c2b">${body}</div></div>${bar}`;
   }
   function appHub() {
     const L = S.L, r = L.rec[0], tab = S.htab || 'games';
@@ -1951,7 +2050,7 @@
     for (let k = 0; k < st.length - 1; k++) { const [a, ca] = st[k], [b, cb] = st[k + 1]; if (e <= a && e >= b) { const u = (a - e) / (a - b); return 'rgb(' + ca.map((v, j) => Math.round(v + (cb[j] - v) * u)).join(',') + ')'; } }
     return 'rgb(34,197,94)';
   }
-  const g2Ov = v => `<em class="g2ov ${v >= 85 ? 'g' : v >= 75 ? 's' : 'b'}">${v}</em>`;
+  const g2Ov = v => `<em class="g2ov ${ovrCls(v)}">${v}</em>`;
   const g2Fouls = (pf, fo) => `<span class="g2fd ${pf >= fo - 1 ? 'dang' : ''}">${Array.from({ length: fo }, (_, i) => `<i class="${i < pf ? 'f' : ''}"></i>`).join('')}</span>`;
   const g2Last = n => { const t = String(n).split(' '); return t.length > 1 ? t.slice(1).join(' ') : n; };
   function g2Avatar(t, i, size) {
@@ -2018,13 +2117,13 @@
         return { i, s: (same ? 30 : 0) + (F[i].hot ? 25 : 0) + en / 4 - (F[i].cold ? 30 : 0), tag: F[i].hot ? 'HOT' : same ? 'SAME POS' : en >= 90 ? 'FRESH' : 'FRESH' }; }).sort((a, b) => b.s - a.s).slice(0, 2);
       sug = c.map(x => x.i); c.forEach(x => tags[x.i] = x.tag);
     }
-    const cls = i => sel == null ? '' : i === sel ? 'sel' : sug.includes(i) ? 'sug' : (selOn ? !on.includes(i) : on.includes(i)) ? 'can' : 'dim';
+    const cls = i => sel == null ? '' : i === sel ? 'sel' : sug.includes(i) ? 'sug' : (selOn ? !on.includes(i) : on.includes(i)) ? 'can' : selOn ? '' : 'dim';
     const SP = g2Spots(), spotOf = i => G2SPOT[SP[i]] || G2SPOT.PG;
     const order = on.slice().sort((a, b) => E.POS.indexOf(SP[a]) - E.POS.indexOf(SP[b]));
     const pj = (i, xy) => { const s = st[i], out = s.pf >= fo, hurt = !!(G.out && G.out[side][i]);
       return `<button class="g2pj ${cls(i)} ${out || hurt ? 'out' : ''}" ${xy ? `style="left:${xy[0]}%;top:${xy[1]}%"` : ''} data-a="pl" data-i="${i}" data-hold="${i}" ${open ? `data-drag="gl:${i}" data-drop="gl:${i}"` : ''} aria-label="${esc(P[i].name)}">${g2Avatar(side, i, xy ? 64 : 54)}<span class="nm"><i class="nt">${esc(g2Last(P[i].name))}</i>${g2Ov(dp(P[i]))}</span><span class="ln">${hurt ? 'Injured' : out ? 'Fouled out' : s.pts + ' PTS ' + g2Fouls(s.pf, fo)}</span>${tags[i] ? `<span class="tag">${tags[i]}</span>` : ''}</button>`; };
     const hint = !open ? 'Tap a player and the game pauses so you can sub. Hold a player for his stats.' : sel == null ? 'Tap a player on the floor, then a bench player to swap. Hold a player for his stats.'
-      : `<b>${esc(g2Last(P[sel].name))}</b> selected. ${selOn ? 'Glowing players are the best fits. Tap one to swap.' : 'Tap the player he should replace.'}`;
+      : `<b>${esc(g2Last(P[sel].name))}</b> selected. ${selOn ? 'Glowing players are the best fits. Tap one to sub, or another man on the floor to trade spots.' : 'Tap the player he should replace.'}`;
     return `<div class="g2ph"><h3>On the floor</h3><span>${sel != null ? (selOn ? 'Pick his replacement' : 'Pick who sits') : 'Energy ring &middot; fouls &middot; form'}</span></div>
       <div class="g2lc">${COURT_SVG}${order.map(i => pj(i, spotOf(i))).join('')}</div>${g2Warn(on, P)}
       <div class="g2bh">Bench</div><div class="g2bn">${bench.map(i => pj(i, null)).join('')}</div>${hint ? `<div class="g2hint">${hint}</div>` : ''}`;
@@ -2041,13 +2140,13 @@
   function g2Tactics() {
     const G = S.G, side = mySide(), opp = 1 - side, plan = S.plan, open = canCoach(), F = fitOf();
     const P = G.teams[side].players, oppP = G.teams[opp].players;
-    const bst = k => F && F.fit[k] && F.fit[k].rec ? '<span class="g2bst">BEST</span>' : '';
+    const bst = k => F && F.fit[k] && F.fit[k].rec ? '<span class="g2bst">BEST</span>' : F && F.fit[k] && F.fit[k].weak ? '<span class="g2bst poor">POOR</span>' : '';
     const note = cur => F && F.fit[cur] && (F.fit[cur].rec || F.fit[cur].weak) ? ` <b class="fitnote ${F.fit[cur].rec ? 'yes' : 'no'}">${F.fit[cur].rec ? 'Best fit.' : 'Poor fit.'}</b> ${esc(F.fit[cur].why)}` : '';
     const head = (ic, n, v) => `<div class="g2tch"><span class="tci">${ic}</span><b>${n}</b><span class="tcv">${esc(v)}</span></div>`;
     const tk = Object.keys(TEMPO_I), ai = Math.max(0, tk.indexOf(plan.tempo));
     const tempo = `<div class="g2tc">${head(G2IC.tempo, 'Tempo', TEMPO_I[plan.tempo][0])}<div class="g2trk"><div class="l"><i style="width:${ai / (tk.length - 1) * 100}%"></i></div>${tk.map((k, j) => `<button class="nd ${j <= ai ? 'f' : ''} ${k === plan.tempo ? 'on' : ''}" style="left:${j / (tk.length - 1) * 100}%" data-a="tempo" data-v="${k}" aria-label="${TEMPO_I[k][0]}"></button>`).join('')}</div>
       <div class="g2trl">${tk.map(k => `<button class="${k === plan.tempo ? 'on' : ''}" data-a="tempo" data-v="${k}">${TEMPO_I[k][0]}${bst(k)}</button>`).join('')}</div><div class="tcd">${esc(TEMPO_I[plan.tempo][1])}${note(plan.tempo)}</div></div>`;
-    const tiles = (tbl, cur, act, ic, n) => `<div class="g2tc">${head(ic, n, tbl[cur][0])}<div class="g2tiles" style="grid-template-columns:repeat(${Object.keys(tbl).length},minmax(0,1fr))">${Object.keys(tbl).map(k => `<button class="g2tile ${k === cur ? 'on' : ''}" data-a="${act}" data-v="${k}">${bst(k)}<span class="ti">${G2OI[k] || ''}</span><span class="tl">${tbl[k][0]}</span></button>`).join('')}</div><div class="tcd">${esc(tbl[cur][1])}${note(cur)}</div></div>`;
+    const tiles = (tbl, cur, act, ic, n) => { const st = tacState(act, cur, F); return `<div class="g2tc ${st.k}">${head(ic, n, tbl[cur][0])}<div class="g2tiles" style="grid-template-columns:repeat(${Object.keys(tbl).length},minmax(0,1fr))">${Object.keys(tbl).map(k => `<button class="g2tile ${k === cur ? 'on' : ''}" data-a="${act}" data-v="${k}">${bst(k)}<span class="ti">${G2OI[k] || ''}</span><span class="tl">${tbl[k][0]}</span></button>`).join('')}</div><div class="tcd">${esc(tbl[cur][1])}</div>${st.html}</div>`; };
     const subs = `<div class="g2tc">${head(G2IC.rot, 'Substitutions', AUTO_I[plan.auto])}<div class="g2seg">${Object.keys(AUTO_I).map(k => `<button class="${k === plan.auto ? 'on' : ''}" data-a="auto" data-v="${k}">${AUTO_I[k]}</button>`).join('')}</div><div class="tcd">${esc(AUTO_D[plan.auto])}</div></div>`;
     const feedOk = canFeedNow();
     const mj = i => `<button class="g2mj ${G.feed[side] === i && G.feedLeft[side] > 0 ? 'on' : ''} ${feedOk ? '' : 'off'}" data-a="feed" data-i="${i}">${avatar(P[i].name, P[i].fromTm, 30, dp(P[i]), P[i].pos, P[i].fromSeason)}<span>${esc(g2Last(P[i].name))}</span></button>`;
@@ -2133,7 +2232,8 @@
   function g2Sub(a, b) {
     const G = S.G, side = mySide(), on = G.on[side], live = S.live;
     const aOn = on.includes(a), bOn = on.includes(b);
-    if (aOn === bOn) { live.sel = null; renderSide(); return toast(aOn ? 'Both are on the floor. Pick a bench player to bring in.' : 'Both are on the bench. Pick a player on the floor to take out.'); }
+    if (aOn && bOn) { const sp = g2Spots(), t = sp[a]; sp[a] = sp[b]; sp[b] = t; live.sel = null; renderSide(); return; }   // trade spots on the drawn court only
+    if (!aOn && !bOn) { live.sel = null; renderSide(); return toast('Both are on the bench. Pick a player on the floor to take out.'); }
     const outP = aOn ? a : b, inP = aOn ? b : a, sp = g2Spots(), k = sp[outP];
     if (Core.lineup(S.SE, G, on.map(x => x === outP ? inP : x), !canCoach())) { delete sp[outP]; sp[inP] = k; }
     live.sel = null; updateGame();
@@ -3062,6 +3162,7 @@
     minstep(d, e) { if (S.holdSkip) { S.holdSkip = false; return; } stepMin(+d.i, +d.d); },
     navtab(d) { if (S.screen === 'game') return; go(d.v); },
     account() { S.sheet = 'account'; refreshSheet(); },
+    traits() { S.sheet = 'traits'; refreshSheet(); },
     squad() { S.sheet = 'squad'; refreshSheet(); },
     sheetclose() { S.sheet = null; refreshSheet(); },
     noop() { },
@@ -3253,8 +3354,8 @@
     applyrec() {
       if (S.screen === 'game' && !canCoach()) return locked();
       const F = fitOf(); if (!F) return;
-      if (F.best.off) S.plan.off = F.best.off;
-      if (F.best.def) S.plan.def = F.best.def;
+      if (F.best.off) S.plan.off = F.best.off; else if (F.fit[S.plan.off] && F.fit[S.plan.off].gain < 0) S.plan.off = 'balanced';
+      if (F.best.def) S.plan.def = F.best.def; else if (F.fit[S.plan.def] && F.fit[S.plan.def].gain < 0) S.plan.def = 'man';
       refreshCoach();
     },
     resetplan() { const k = { t: S.plan.tempo, o: S.plan.off, d: S.plan.def, a: S.plan.auto }; const np = E.defaultPlan(S.user, RL()); np.tempo = k.t; np.off = k.o; np.def = k.d; np.auto = k.a; if (APP) np.starters = appBestFive(S.user.players); Object.assign(S.plan, np); refreshCoach(); },
@@ -3532,12 +3633,19 @@
   const minRoom = i => RL().mins - S.plan.mins.reduce((a, c, k) => a + (k === i ? 0 : c), 0);
   function stepMin(i, d) {
     const mx = RL().maxMin, cap = Math.max(S.plan.mins[i], Math.min(mx, minRoom(i)));
-    const v = Math.max(0, Math.min(cap, S.plan.mins[i] + d));
-    S.plan.mins[i] = v;
-    const m = document.getElementById('m' + i), b = document.getElementById('mb' + i), tot = S.plan.mins.reduce((a, c) => a + c, 0);
-    if (m) m.textContent = v + ' min'; if (b) b.style.width = Math.round(100 * v / mx) + '%';
-    const tt = document.getElementById('mtot'), bx = document.getElementById('mtotbox');
-    if (tt) tt.textContent = tot; if (bx) { bx.classList.toggle('ok', tot === RL().mins); bx.classList.toggle('over', tot > RL().mins); }
+    S.plan.mins[i] = Math.max(0, Math.min(cap, S.plan.mins[i] + d));
+    minPaint(i);
+  }
+  // Repaint one player's minutes and the totals without re-rendering the screen (keeps a slider drag smooth).
+  function minPaint(i) {
+    const R = RL(), mx = R.maxMin, v = S.plan.mins[i], $ = id => document.getElementById(id);
+    const m = $('m' + i), b = $('mb' + i), r = $('mr' + i), tot = S.plan.mins.reduce((a, c) => a + c, 0);
+    if (m) { if (APP && $('mr' + i)) m.innerHTML = v + '<small>min</small>'; else m.textContent = v + (APP ? ' min' : ''); }
+    if (b) b.style.width = Math.round(100 * v / mx) + '%';
+    if (r) { if (+r.value !== v) r.value = v; r.style.setProperty('--p', Math.round(100 * v / mx) + '%'); }
+    const tt = $('mtot'), bx = $('mtotbox');
+    if (tt) tt.textContent = tot; if (bx) { bx.classList.toggle('ok', tot === R.mins); bx.classList.toggle('over', tot > R.mins); }
+    if ($('mst')) { const sm = S.plan.starters.reduce((a, k) => a + S.plan.mins[k], 0); $('mst').textContent = sm; $('mbn').textContent = tot - sm; $('msb').style.width = 100 * sm / R.mins + '%'; $('mbb').style.width = 100 * (tot - sm) / R.mins + '%'; }
   }
   let sdrag = null;
   document.addEventListener('touchstart', e => {
@@ -3568,13 +3676,13 @@
   ['pointerup', 'pointercancel', 'pointerleave', 'contextmenu'].forEach(n => document.addEventListener(n, holdStop, true));
   document.addEventListener('input', e => {
     const t = e.target;
-    if (t.id === 'tname') { if (t.value.trim()) S.teamName = t.value; }
+    if (t.id === 'tname') { if (t.value.trim()) { S.teamName = t.value; try { localStorage.setItem('ps_tname', t.value.trim()); } catch (e) { } } }
     else if (t.dataset && t.dataset.a === 'mins') {
       const i = +t.dataset.i, v = Math.max(0, Math.min(+t.value, Math.max(S.plan.mins[i], minRoom(i))));
       if (v !== +t.value) t.value = v;
       S.plan.mins[i] = v;
-      document.getElementById('m' + t.dataset.i).textContent = v;
-      document.getElementById('mtot').textContent = S.plan.mins.reduce((a, b) => a + b, 0);
+      if (APP) minPaint(i);
+      else { document.getElementById('m' + t.dataset.i).textContent = v; document.getElementById('mtot').textContent = S.plan.mins.reduce((a, b) => a + b, 0); }
     } else if (t.id === 'rf' || t.id === 'rt') {
       let f = +document.getElementById('rf').value, to = +document.getElementById('rt').value;
       if (t.id === 'rf' && f > to - 4) { f = to - 4; t.value = f; }
