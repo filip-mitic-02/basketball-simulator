@@ -876,7 +876,7 @@
     return `<div class="fit ok">${IC_OK}<span>Fits roster</span><em>fills ${fitPositions(p).map(x => `<b>${x}</b>`).join('')}</em></div>`;
   }
   // Spots on the half court, in percent of the court box (basket at the top).
-  const SPOT = { PG: [50, 78], SG: [83, 61], SF: [17, 61], PF: [73, 34], C: [27, 34] };
+  const SPOT = { PG: [50, 78], SG: [83, 61], SF: [17, 61], PF: [73, 27], C: [27, 27] };
   const shortName = n => { const t = String(n).split(' '); return t.length > 1 ? t.slice(1).join(' ') : n; };
   const JERSEY = 'M14 3h5c0 6 10 6 10 0h5c2 6 4 11 4 17v25H10V20c0-6 2-11 4-17z';
   // Empty spot: an outline of the same jersey that a drafted player will occupy.
@@ -891,9 +891,11 @@
     if (p) {
       const fa = st === 'mv' ? `data-a="mvcancel" title="Click again to cancel"` : st === 'swap' ? `data-a="mvswap" data-i="${pi}" title="Swap positions"` : st === 'movable' || st === 'other' ? `data-a="mvsel" data-i="${pi}" title="Click to move him to another position"` : st === 'elig' ? `data-a="mvwhy" data-i="${pi}"` : 'disabled';
       const dg = S.screen === 'draft' && S.D && S.D.phase !== 'spinning' && !(S.D.placing) ? `data-drag="dc:${pi}" data-drop="dc:${pi}"` : '';
+      if (APP) return `<button class="spot filled c2l ${tag} ${st}" ${pos0} ${fa} ${dg} aria-label="${esc(p.name)} at ${pos}"><span class="jw"><span class="g2pos">${pos}</span>${avatar(p.name, p.fromTm, 42, vis ? dp(p) : null, p.pos, p.fromSeason)}</span><span class="nm2"><span class="n">${esc(g2Last(p.name))}</span>${vis ? c2Ov(dp(p)) : ''}</span></button>`;
       return `<button class="spot filled ${tag} ${st}" ${pos0} ${fa} ${dg} aria-label="${esc(p.name)} at ${pos}">${avatar(p.name, p.fromTm, sz, vis ? dp(p) : null, p.pos, p.fromSeason)}<span class="nm">${esc(shortName(p.name))}</span>${lab(pos, p)}</button>`;
     }
     if (ghost) {
+      if (APP) return `<button class="spot ghost c2l ${tag} ${st}" ${pos0} ${act} aria-label="Place ${esc(ghost.name)} at ${pos}"><span class="jw gh"><span class="g2pos">${pos}</span>${avatar(ghost.name, S.D.cur.tm, 42, vis ? dp(ghost) : null, ghost.pos, S.D.cur.season)}</span><span class="nm2"><span class="n">${esc(g2Last(ghost.name))}</span>${vis ? c2Ov(dp(ghost)) : ''}</span></button>`;
       return `<button class="spot ghost ${tag} ${st}" ${pos0} ${act} aria-label="Place ${esc(ghost.name)} at ${pos}"><span class="gh">${avatar(ghost.name, S.D.cur.tm, sz, vis ? dp(ghost) : null, ghost.pos, S.D.cur.season)}</span><span class="nm">${esc(shortName(ghost.name))}</span>${lab(pos, ghost)}</button>`;
     }
     const dz = S.screen === 'draft' && S.D && !S.D.placing ? `data-drop="dp:${pos}:${bench ? 1 : 0}"` : '';
@@ -1296,7 +1298,7 @@
       ${S.hard ? `<button class="rsp-b" data-a="scout" ${(D.scouts <= 0 || D.scoutedId === D.cur.id) ? 'disabled' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.500"/><path d="m16 16 5 5"/></svg><span><b>Scout</b><small>${D.scouts} left</small></span></button>` : ''}</div>` : '';
     let layer = '', bar = '';
     if (placing) {
-      bar = `<div class="dbar sel"><div class="dbi"><div class="dbn">${esc(shortName(sp.name))}${vis ? ` <span class="ovr ${ovrCls(dp(sp))}">${dp(sp)}</span>` : ''}</div><span class="dbh">Tap a lit spot on the court</span></div><button class="btn" data-a="cancelplace">Back</button></div>`;
+      bar = `<div class="dbar sel dpl"><span class="pav">${avatar(sp.name, D.cur.tm, 40, vis ? dp(sp) : null, sp.pos, D.cur.season)}</span><div class="dbi"><div class="dbn">${esc(shortName(sp.name))}${vis ? ` <span class="ovr ${ovrCls(dp(sp))}">${dp(sp)}</span>` : ''}</div><span class="dbh">Tap a lit spot: ${fitPositions(sp).join(', ')}</span></div><button class="dbk" data-a="cancelplace"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Back</button></div>`;
     } else if (D.phase === 'choose' || D.phase === 'spinning') {
       const min = D.phase === 'choose' && D.layerMin, ch = D.phase === 'choose';
       const foot = D.phase !== 'choose' ? '' : sp
@@ -1304,9 +1306,16 @@
         : '<div class="lyr-f"><span class="dbh">Tap a player to select him</span></div>';
       layer = `<div class="lyr ${min ? 'min' : ''} ${D.fx ? 'up' : ''}" id="lyr">
         <button class="lyr-h" ${ch ? 'data-a="lyrtoggle"' : 'disabled'} aria-label="${min ? 'Show players' : 'Hide players'}"><i class="chev"></i>${min ? `<span class="lyr-t">${esc(D.cur.season + ' ' + D.cur.name)}</span>` : ''}</button>
-        <div class="lyr-b">${reel}${chips}${ch ? `<div class="lyr-list">${draftList(D)}</div>` : '<div class="lyr-list"></div>'}${foot}</div></div>`;
-    } else bar = `<div class="dbar"><div class="dbi"><span class="dbh">Pick ${Math.min(D.round + (D.ghost ? 1 : 0) + 1, 10)} of 10: spin for a team and season</span></div><button class="btn pri" data-a="spin">Spin</button></div>`;
-    return `<div class="adr ${placing ? 'placing' : ''} ${D.mv != null ? 'moving' : ''} ${D.phase === 'choose' && !placing ? 'lyrup' : ''}"><div class="adr-top">${dots}<button class="chip" data-a="report">Team report</button></div>
+        <div class="lyr-b">${reel}${chips}${ch ? `<div class="lyr-list">${draftList(D)}</div>` : `<div class="lyr-list"><div class="plist skel">${'<div class="sk"><i></i><span><b></b><em></em></span><u></u></div>'.repeat(5)}</div></div>`}${foot}</div></div>`;
+    } else {
+      // how many more players of each position still fit (versatile picks can move, so this asks the same check the draft uses)
+      const room = k => { const a = { name: '_o1', pos: k, _el: [k] }, b = { name: '_o2', pos: k, _el: [k] }; return !E.canAdd(D.picks, a) ? 0 : E.canAdd(D.picks.concat([a]), b) ? 2 : 1; };
+      const open = ['PG', 'SG', 'SF', 'PF', 'C'].map(k => { const r = room(k); return `<i class="${r === 0 ? 'full' : r === 1 ? 'half' : ''}">${k}</i>`; }).join('');
+      bar = `<div class="dbar dsp"><div class="opn"><span>Open spots</span><div>${open}</div></div><button class="dspin" data-a="spin"><span class="ic">${AMIC.spin}</span><span><b>Spin</b><small>Pick ${Math.min(rd + 1, 10)} of 10</small></span></button></div>`;
+    }
+    const avg = D.picks.length && vis ? Math.round(D.picks.reduce((a, p) => a + dp(p), 0) / D.picks.length) : null;
+    const top = `<div class="dtop"><div class="pk"><span>Pick <b class="num">${Math.min(rd + 1, 10)}</b> of 10</span><div class="seg10">${Array.from({ length: 10 }, (_, k) => `<i class="${k < rd ? 'd' : k === rd ? 'c' : ''}"></i>`).join('')}</div></div>${avg != null ? `<div class="av"><b class="num ${ovrCls(avg)}">${avg}</b><span>Avg</span></div>` : ''}<button class="rp" data-a="report" aria-label="Team report">${C2IC.rep}<span>Report</span></button></div>`;
+    return `<div class="adr ${placing ? 'placing' : ''} ${D.mv != null ? 'moving' : ''} ${D.phase === 'choose' && !placing ? 'lyrup' : ''}">${top}
       ${D.err ? `<div class="banner" role="alert">${esc(D.err)}</div>` : ''}${rosterPanel()}</div>${layer}${bar}`;
   }
 
@@ -1370,7 +1379,7 @@
     const tagOf = i => { if (sel == null || i === sel || on.includes(i) === selOn) return ''; const a = P[sel], b = P[i]; return a.slot === b.slot ? 'Same pos' : grp(a) === grp(b) ? (grp(a) === 'g' ? 'Guard' : grp(a) === 'b' ? 'Big' : 'Wing') : ''; };
     const cls = i => sel == null ? '' : i === sel ? 'sel' : tagOf(i) ? 'sug' : !selOn && !on.includes(i) ? 'dim' : '';
     const tok = (i, k) => { const p = P[i], b = k == null, tg = tagOf(i), xy = b ? null : C2SPOT[E.POS[k]];
-      return `<button class="c2p ${cls(i)} ${b ? 'bn' : ''}" ${xy ? `style="left:${xy[0]}%;top:${xy[1]}%"` : ''} data-a="lnsel" data-i="${i}" data-drag="ln:${i}" data-drop="ln:${i}" aria-label="${esc(p.name)}"><span class="jw"><span class="g2pos">${esc(p.slot)}</span>${avatar(p.name, p.fromTm, b ? 34 : 42, dp(p), p.pos, p.fromSeason)}</span><span class="nm">${esc(g2Last(p.name))}${c2Ov(dp(p))}</span>${injOf(i) ? `<span class="inj">Out ${injOf(i)}</span>` : ''}${tg ? `<span class="tag">${tg}</span>` : ''}</button>`; };
+      return `<button class="c2p ${cls(i)} ${b ? 'bn' : ''}" ${xy ? `style="left:${xy[0]}%;top:${xy[1]}%"` : ''} data-a="lnsel" data-i="${i}" data-drag="ln:${i}" data-drop="ln:${i}" aria-label="${esc(p.name)}"><span class="jw"><span class="g2pos">${esc(p.slot)}</span>${avatar(p.name, p.fromTm, 42, dp(p), p.pos, p.fromSeason)}</span><span class="nm"><span class="n">${esc(g2Last(p.name))}</span>${c2Ov(dp(p))}</span>${injOf(i) ? `<span class="inj">Out ${injOf(i)}</span>` : ''}${tg ? `<span class="tag">${tg}</span>` : ''}</button>`; };
     const five = on.map(i => P[i]), g = five.filter(c2Guard).length, bg = five.filter(p => p.big).length, sh = five.filter(p => c2Spc(p) >= 0.5).length, spc = five.reduce((a, p) => a + c2Spc(p), 0);
     const role = (n, one, many, w) => `<span class="${w ? 'w' : ''}">${w ? C2IC.warn : C2IC.ok}<b>${n}</b>${n === 1 ? one : many}</span>`;
     const hint = sel == null ? 'Tap two players to swap them: a starter and a bench player, or two starters to trade spots. Or drag one onto the other.' : `<b>${esc(g2Last(P[sel].name))}</b> selected. Tap a glowing player to sub${selOn ? ', or another starter to trade spots' : ''}.`;
@@ -3964,6 +3973,7 @@
   let drag = null, dragJust = 0;
   const dropAt = (x, y) => { const el = document.elementFromPoint(x, y); return el && el.closest ? el.closest('[data-drop]') : null; };
   function dragEnd(e, ok) {
+    document.querySelectorAll('.pressed').forEach(x => x.classList.remove('pressed'));
     const d = drag; drag = null; if (!d || !d.on) return;
     document.body.classList.remove('dragging'); document.querySelectorAll('.dragsrc').forEach(x => x.classList.remove('dragsrc')); if (d.gh) d.gh.remove();
     document.querySelectorAll('.dropov').forEach(x => x.classList.remove('dropov'));
@@ -3984,6 +3994,7 @@
   document.addEventListener('pointerdown', e => {
     const el = e.target.closest && e.target.closest('[data-drag]'); if (!el || (e.button != null && e.button > 0)) return;
     drag = { el, x: e.clientX, y: e.clientY, id: e.pointerId, on: false };
+    el.classList.add('pressed');   // lights up as soon as the finger is on him, before the drag starts
   });
   document.addEventListener('pointermove', e => {
     const d = drag; if (!d || e.pointerId !== d.id) return;

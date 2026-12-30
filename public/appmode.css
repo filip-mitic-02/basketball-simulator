@@ -1789,3 +1789,84 @@ body.app .amlr .nm small{font-size:10.5px;color:var(--dim);white-space:nowrap;ov
 body.app .amlr .rc{font:700 13px/1 var(--display);color:#c4cfe0;text-align:right}
 body.app .amlr .sc{font:800 14px/1 var(--display);color:var(--amber);text-align:right}
 body.app .amle{padding:10px 0 8px;font-size:12.5px;color:var(--mute)}
+
+/* ---------- draft (app) ---------- */
+body.app .dtop{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+body.app .dtop .pk{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+body.app .dtop .pk>span{font:700 11px/1 var(--display);letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
+body.app .dtop .pk b{color:var(--amber);font-size:14px}
+body.app .seg10{display:grid;grid-template-columns:repeat(10,1fr);gap:3px}
+body.app .seg10 i{height:6px;border-radius:3px;background:#1c2638}
+body.app .seg10 i.d{background:linear-gradient(90deg,#f59e0b,#ffc24a)}
+body.app .seg10 i.c{background:rgba(255,182,39,.35);box-shadow:0 0 0 1px rgba(255,182,39,.7);animation:segp 1.4s ease-in-out infinite}
+@keyframes segp{50%{background:rgba(255,182,39,.6)}}
+body.app .dtop .av{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:42px;box-sizing:border-box;padding:0 10px;border-radius:10px;background:#121a28;border:1px solid var(--line);align-self:center}
+body.app .dtop .av b{font:800 18px/1 var(--display)}
+body.app .dtop .av span{font:700 8.5px/1 var(--display);letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+body.app .dtop .rp{display:flex;align-items:center;gap:6px;height:42px;box-sizing:border-box;align-self:center;margin:0;padding:0 12px;border-radius:10px;border:1px solid var(--line2);background:#121a28;color:var(--text);font:700 11.5px/1 var(--display);letter-spacing:.1em;text-transform:uppercase;cursor:pointer}
+body.app .dtop .rp svg{width:16px;height:16px;color:var(--amber)}
+body.app .dbar.dsp{display:flex;align-items:center;gap:10px}
+body.app .dsp .opn{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+body.app .dsp .opn>span{font:700 9.5px/1 var(--display);letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+body.app .dsp .opn div{display:flex;gap:4px}
+body.app .dsp .opn i{font-style:normal;flex:1;max-width:34px;height:24px;border-radius:7px;display:grid;place-items:center;font:800 10.5px/1 var(--display);color:var(--amber);background:rgba(255,182,39,.1);box-shadow:inset 0 0 0 1px rgba(255,182,39,.45)}
+body.app .dsp .opn i.half{background:linear-gradient(90deg,rgba(255,182,39,.32) 50%,rgba(255,182,39,.08) 50%)}
+body.app .dsp .opn i.full{color:#56627c;background:#141c2b;box-shadow:inset 0 0 0 1px #222c40;text-decoration:line-through}
+body.app .dspin{flex:none;display:flex;align-items:center;gap:10px;height:54px;padding:0 20px 0 14px;border:0;border-radius:14px;background:linear-gradient(#ff8a3c,#ff6b1a);color:#1a0d02;cursor:pointer;box-shadow:0 6px 18px rgba(255,107,26,.32)}
+body.app .dspin .ic{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:rgba(26,13,2,.14)}
+body.app .dspin .ic svg{width:20px;height:20px}
+body.app .dspin b{display:block;font:800 19px/1 var(--display);letter-spacing:.12em;text-transform:uppercase;text-align:left}
+body.app .dspin small{display:block;margin-top:2px;font:700 9.5px/1 var(--display);letter-spacing:.12em;text-transform:uppercase;opacity:.7;text-align:left}
+body.app .plist.skel{display:flex;flex-direction:column;gap:8px}
+body.app .plist.skel .sk{display:grid;grid-template-columns:46px 1fr 44px;gap:12px;align-items:center;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:#121a28}
+body.app .plist.skel i,body.app .plist.skel b,body.app .plist.skel em,body.app .plist.skel u{display:block;border-radius:8px;background:linear-gradient(90deg,#172033 0%,#202b42 50%,#172033 100%);background-size:200% 100%;animation:skel 1.1s linear infinite}
+body.app .plist.skel i{width:46px;height:46px;border-radius:50%}
+body.app .plist.skel span{display:flex;flex-direction:column;gap:7px}
+body.app .plist.skel b{width:60%;height:14px}
+body.app .plist.skel em{width:85%;height:10px}
+body.app .plist.skel u{width:44px;height:34px}
+@keyframes skel{to{background-position:-200% 0}}
+body.app .dbar.dpl{display:flex;align-items:center;gap:10px}
+body.app .dbar.dpl .pav{flex:none}
+body.app .dbar.dpl .dbi{flex:1;min-width:0}
+body.app .spot.c2l{gap:3px}
+body.app .spot.c2l .jw{position:relative;width:54px;height:54px;display:grid;place-items:center;border-radius:50%;background:radial-gradient(circle at 50% 40%,rgba(255,255,255,.07),rgba(10,16,28,.55) 70%);box-shadow:inset 0 0 0 2px #26314a}
+body.app .spot.c2l.onbench .jw{width:54px;height:54px}
+body.app .spot.c2l .jw svg.avatar{display:block}
+body.app .spot.c2l .g2pos{top:-4px;left:-6px}
+body.app .spot.c2l .nm2{display:flex;align-items:center;gap:4px;max-width:96px;font:700 12.5px/1 var(--display);letter-spacing:.04em;text-transform:uppercase;background:rgba(8,12,20,.72);padding:3px 4px 3px 7px;border-radius:7px;white-space:nowrap;overflow:hidden}
+body.app .spot.c2l.onbench .nm2{font-size:11px;padding:2px 3px 2px 5px}
+body.app .spot.c2l .nm2 .g2ov{margin-left:0}
+body.app .spot.c2l.mv .jw{box-shadow:inset 0 0 0 2px var(--amber),0 0 0 3px rgba(255,182,39,.35),0 0 18px rgba(255,182,39,.45)}
+body.app .spot.c2l.swap .jw{box-shadow:inset 0 0 0 2px #34d399,0 0 14px rgba(52,211,153,.5)}
+body.app .spot.c2l.swap .avatar{animation:none;filter:none!important}
+body.app .spot.c2l.pick .jw{box-shadow:inset 0 0 0 2px var(--amber),0 0 0 3px rgba(255,182,39,.45),0 0 22px rgba(255,182,39,.5)}
+body.app .adr .reelbox,body.app .lyr .reelbox{height:76px;min-height:76px;box-sizing:border-box}
+body.app .reelbox .t{min-width:0}
+body.app .reelbox .v{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.02}
+body.app .spot.c2l.onbench .g2pos{display:none}
+body.app .spot.c2l.onbench{width:auto;max-width:66px}
+body.app .spot.c2l.onbench .nm2{max-width:64px;font-size:10px;gap:3px;padding:2px 3px 2px 4px}
+body.app .spot.c2l.onbench .nm2 .g2ov{font-size:9.5px;padding:1px 3px}
+body.app .spot.c2l .jw svg.avatar{width:42px!important;height:42px!important}
+body.app .spot.c2l.onbench .jw svg.avatar{width:42px!important;height:42px!important}
+body.app .spot.c2l .nm2 .n{min-width:0;overflow:hidden;text-overflow:ellipsis}
+body.app .spot.c2l .nm2 .g2ov{flex:none}
+body.app .spot.c2l.onbench .nm2{max-width:62px}
+body.app .spot.c2l.onbench .nm2{max-width:66px;font-size:10.5px}
+body.app .dbk{flex:none;display:flex;align-items:center;gap:6px;height:44px;padding:0 16px 0 12px;border-radius:12px;border:1px solid var(--line2);background:#141c2b;color:var(--text);font:700 13px/1 var(--display);letter-spacing:.12em;text-transform:uppercase;cursor:pointer}
+body.app .dbk svg{width:16px;height:16px;color:var(--amber)}
+body.app .dbk:active{background:#1b2537}
+/* holding or dragging a player lights him up like a selected one */
+body.app .c2p.pressed .jw,body.app .c2p.dragsrc .jw,body.app .spot.c2l.pressed .jw,body.app .spot.c2l.dragsrc .jw,body.app .dragghost .jw{box-shadow:inset 0 0 0 2px var(--amber),0 0 0 3px rgba(255,182,39,.35),0 0 18px rgba(255,182,39,.45)}
+body.app .g2pj.pressed svg.avatar,body.app .g2pj.dragsrc svg.avatar,body.app .g2pj.dragghost svg.avatar{filter:drop-shadow(0 0 10px rgba(255,182,39,.95))}
+body.app .g2pj.pressed .nt,body.app .g2pj.dragsrc .nt{color:var(--amber)}
+body.app .spot.pressed:not(.c2l) .avatar,body.app .spot.dragsrc:not(.c2l) .avatar{filter:drop-shadow(0 0 10px rgba(255,182,39,.95))}
+body.app .dragsrc{opacity:.55}
+/* pre-season lineup: bench players at starter size */
+body.app .c2bn .c2p .jw{width:54px;height:54px}
+body.app .c2bn .c2p .jw svg.avatar{width:42px;height:42px}
+body.app .c2p .nm{max-width:104px}
+body.app .c2p .nm .n{min-width:0;overflow:hidden;text-overflow:ellipsis}
+body.app .c2p .nm .g2ov{flex:none}
+body.app .c2bn .c2p .nm{max-width:100%}
