@@ -91,3 +91,8 @@ alter table drafts add constraint drafts_skips_check check (skips between 0 and 
 -- update84: paged leaderboard and My seasons
 create index if not exists runs_board on runs (comp, user_id, score desc) where verified;
 create index if not exists runs_user_comp on runs (user_id, comp, created_at desc);
+
+-- update118: coach names chosen by the player (shown on the leaderboard instead of first name + last initial).
+alter table users add column if not exists name_custom boolean not null default false;
+alter table users add column if not exists name_at     timestamptz;
+create unique index if not exists users_name_custom_uq on users (lower(name)) where name_custom;

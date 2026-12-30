@@ -199,7 +199,7 @@
     catch (e) { /* not enough coins or already owned: the screen below shows the real state */ try { const me = await api('/api/me'); if (me.prog) setProg(me.prog); } catch (e2) { } }
     if (S.screen === 'profile') { const y = window.scrollY; render(); window.scrollTo(0, y); }
   }
-  function go(screen) { S.screen = screen; if (S.sheet && (S.sheet.startsWith('h_') || (APP && S.sheet === 'account'))) S.sheet = null; if (screen === 'prep' || screen === 'coach') S.ctab = 'lineup'; if (screen === 'hub') S.htab = S.htab || 'games'; render(); window.scrollTo(0, 0); }
+  function go(screen) { S.screen = screen; if (S.sheet && (S.sheet.startsWith('h_') || (APP && S.sheet === 'account'))) S.sheet = null; if (screen === 'prep' || screen === 'coach') S.ctab = 'lineup'; if (screen === 'hub') S.htab = S.htab || 'games'; render(); window.scrollTo(0, 0); if (screen === 'menu') menuArrive(); }
   function render() {
     if (S.screen !== 'game') stopLive();
     if (S.screen !== 'end') document.body.classList.remove('endveil');
@@ -220,7 +220,7 @@
   async function api(path, opts) {
     opts = opts || {};
     const r = await fetch(path, Object.assign({ credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Requested-With': '82-0-coach' } }, opts));
-    if (!r.ok) { const err = new Error('http ' + r.status); err.status = r.status; try { err.code = (await r.json()).error; } catch (e) { } throw err; }
+    if (!r.ok) { const err = new Error('http ' + r.status); err.status = r.status; try { const j = await r.json(); err.code = j.error; err.body = j; } catch (e) { } throw err; }
     return r.json();
   }
   // ---------- progression and cosmetics (the server awards XP and coins; the client only shows them) ----------
@@ -272,13 +272,13 @@
         try { const r = await api('/api/auth/native', { method: 'POST', body: JSON.stringify({ device: devKey() }) }); devKey(r && r.device); me = await api('/api/me'); }
         catch (e) { if (e && e.status === 401) devKey(null); }
       }
-      if (me && me.user) { S.acct = { id: me.user.id, name: me.user.name }; ranksReset(); if (me.prog) { S.prog = me.prog; const an = me.prog.achNew; if (an && an.length) setTimeout(() => achToast(an), 2800); } }
+      if (me && me.user) { S.acct = { id: me.user.id, name: me.user.name, nameSet: me.user.nameSet }; ranksReset(); if (me.prog) { S.prog = me.prog; const an = me.prog.achNew; if (an && an.length) setTimeout(() => achToast(an), 2800); } }
       if (me && me.user && APP && !devKey()) api('/api/auth/native', { method: 'POST', body: JSON.stringify({ key: true }) }).then(r => devKey(r && r.device)).catch(() => { });
     } catch (e) { /* guest or no backend */ }
     applyCosmetics(); renderAcct();
     if (loginFailed && !S.acct) { const el = document.getElementById('acct'); if (el) el.insertAdjacentHTML('afterbegin', '<span class="lf">Sign-in failed, try again. </span>'); }
     loadProfile(true);                       // cached copy paints at once, fresh data replaces it when it arrives
-    if (S.screen === 'menu') render();
+    if (S.screen === 'menu') { render(); menuArrive(); }
   }
   // Small stale-while-revalidate cache for the leaderboard and the player's own runs, so the menu never waits on the network.
   const cget = k => { try { return JSON.parse(localStorage.getItem('ps_' + k)) } catch (e) { return null } };
@@ -417,27 +417,87 @@
   // has finished at least 3, and at most once every 60 days from our side (Google also limits how often it really appears).
   // It opens when the player goes back to the menu, so it never lands on top of an ad or the season rewards.
   function reviewMark(v, good) {
-    if (!APP || !v || v.state !== 'saved') return;
-    const R = cget('review') || { n: 0, at: 0 }; R.n = (R.n || 0) + 1; cset('review', R);
-    if (good && R.n >= 3 && Date.now() - (R.at || 0) > 60 * 864e5) S.reviewDue = true;
+    if (!APP || !v || (v.state !== 'saved' && v.state !== 'guest')) return;
+    const R = cget('review') || { n: 0, at: 0 }; R.n = (R.n || 0) + 1;
+    if (good && R.n >= 2 && Date.now() - (R.at || 0) > 60 * 864e5) R.due = 1;   // kept on the phone, so Back or closing the app does not lose it
+    cset('review', R);
   }
   function reviewAsk() {
-    if (!S.reviewDue) return; S.reviewDue = false;
-    const P = nativePlugin('InAppReview'); if (!P) return;
-    const R = cget('review') || { n: 0 }; R.at = Date.now(); cset('review', R); T('review_ask');
-    setTimeout(() => { try { P.requestReview().catch(() => { }); } catch (e) { } }, 700);
+    const R = cget('review'); if (!R || !R.due) return false;
+    const P = nativePlugin('InAppReview'); if (!P) return false;
+    R.due = 0; R.at = Date.now(); cset('review', R); T('review_ask');
+    setTimeout(() => { try { P.requestReview().then(() => T('review_done'), e => T('review_fail', { why: String((e && (e.message || e.code)) || 'error').slice(0, 60) })); } catch (e) { T('review_fail', { why: 'call' }); } }, 700);
+    return true;
   }
   // A newer app build on Google Play (App Update plugin, build 6 and newer): a short notice on the menu, at most once a day.
   // Update opens Google's own update screen; the game itself keeps updating from the website as before.
   async function updateCheck() {
-    const U = nativePlugin('AppUpdate'); if (!U) return;
+    if (S.updDone) return false;
+    const U = nativePlugin('AppUpdate'); if (!U) { S.updDone = true; return false; }
+    if (Date.now() - (cget('updAsk') || 0) < 864e5) { S.updDone = true; return false; }
+    S.updDone = true;
     try {
-      if (Date.now() - (cget('updAsk') || 0) < 864e5) return;
       const i = await U.getAppUpdateInfo();
-      if (!i || i.updateAvailability !== 2 || S.screen !== 'menu' || document.querySelector('.modal')) return;
+      if (!i || i.updateAvailability !== 2) return false;
+      if (S.screen !== 'menu' || menuBusy()) { S.updDone = false; return false; }   // try again on the next visit to the menu
       cset('updAsk', Date.now()); S.updInfo = i; T('update_shown');
       document.body.insertAdjacentHTML('beforeend', '<div class="modal"><div class="box"><h2>Update available</h2><p>A new version of the Perfect Season app is ready on Google Play.</p><div class="ctrl"><button class="btn pri" data-a="appupdate">Update</button><button class="btn" data-a="closemodal">Later</button></div></div></div>');
-    } catch (e) { }
+      return true;
+    } catch (e) { return false; }
+  }
+  // Something is already on top of the menu (a dialog, the rewards overlay, a sheet): the menu prompts wait for the next visit.
+  const menuBusy = () => !!(document.querySelector('.modal') || document.getElementById('xpov') || S.sheet);
+  // Arriving on the menu: at most one prompt, most important first (coach name, then the rating request, then an app update).
+  function menuArrive() {
+    clearTimeout(S.menuT);
+    S.menuT = setTimeout(() => {
+      if (S.screen !== 'menu' || menuBusy()) return;
+      if (nameDue()) { S.prompted = true; nameSheet(true); return; }
+      if (reviewAsk()) { S.prompted = true; return; }
+      updateCheck().then(x => { if (x) S.prompted = true; });
+    }, 600);
+  }
+  // ---------- coach name: the name on the leaderboard ----------
+  // Signed-in players who never chose one (new accounts, and existing ones on their next start) are asked once per app start;
+  // "Not now" waits until the next start. The server checks and stores it (api/me.js, lib/namelogic.js); these checks only give hints.
+  const nameDue = () => !!(S.acct && S.acct.nameSet === false && !S.nameSkip);
+  const NAME_ERR = { length: 'Use 3 to 16 characters.', chars: "Use letters, numbers, spaces and . _ - ' only, with at least two letters.", blocked: 'That name is not allowed. Try another.', taken: 'That name is taken. Try another one.', auth: 'You are signed out. Sign in again to choose a name.' };
+  function nameLocal(v) {
+    const n = String(v || '').replace(/\s+/g, ' ').trim(), len = [...n].length;
+    if (!len) return { ok: false, error: '' };
+    if (len < 3 || len > 16) return { ok: false, error: 'length' };
+    if (!/^[\p{L}\p{M}0-9 ._'-]+$/u.test(n) || !/^[\p{L}0-9]/u.test(n) || /[._'-]{2,}|[._'-] [._'-]/.test(n) || (n.match(/\p{L}/gu) || []).length < 2) return { ok: false, error: 'chars' };
+    return { ok: true, name: n };
+  }
+  const NM_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="9" cy="11" r="2.4"/><path d="M5.8 16.2c.7-1.6 1.9-2.4 3.2-2.4s2.5.8 3.2 2.4M14.5 10h4M14.5 13.5h3"/></svg>';
+  function namePreview(v) {
+    const eq = (S.prog && S.prog.equipped) || {}, t = titleOf(eqItem(eq, 'title').id), lb = lbOf(), me = lb && lb.me;
+    const who = `<span style="${fxStyle(eqItem(eq, 'namefx').id)}">${esc(v || (S.acct && S.acct.name) || 'Coach')}</span>${t ? `<span class="lttl">${esc(t)}</span>` : ''}`;
+    return rkRow(me ? me.rank : '#', who, me ? esc(trRes(me.res)) + (me.hard ? ' &middot; Hard' : '') : 'Your best season goes here', me ? me.w + '-' + me.l : '&ndash;', me ? me.score : '&ndash;', 'me');
+  }
+  function nameSheet(first) {
+    if (!S.acct || document.querySelector('.nmw')) return;
+    const cur = S.acct.nameSet ? S.acct.name : '';
+    document.body.insertAdjacentHTML('beforeend', `<div class="modal nmw"><div class="nms" role="dialog" aria-labelledby="nmT">${APP ? '<div class="grab"></div>' : ''}
+      <div class="nmh"><span class="bdg">${NM_IC}</span><div><div class="ey">Leaderboard</div><h2 id="nmT">${first ? 'Choose your coach name' : 'Change your coach name'}</h2></div></div>
+      <p class="nmp">This is the name other coaches see next to your seasons on the leaderboard.</p>
+      <label class="nmf"><input id="nmIn" type="text" maxlength="16" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" placeholder="${esc(S.acct.name)}" value="${esc(cur)}"><span class="cnt" id="nmCnt">${[...cur].length}/16</span></label>
+      <div class="nmhint" id="nmHintW"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.1"/></svg><span id="nmHint"><b>3–16 characters</b> &middot; letters, digits, spaces, . _ - '</span></div>
+      <div class="nmpv"><div class="k">How it looks</div><div id="nmPv">${namePreview(cur)}</div></div>
+      <div class="nmb"><button class="nmbt pri" data-a="namesave" id="nmSave" disabled>Save name</button><button class="nmbt" data-a="nameskip">${first ? 'Not now' : 'Cancel'}</button></div>
+      <p class="nmfoot">You can change it later in your profile, once a day.</p></div></div>`);
+    const inp = document.getElementById('nmIn'), upd = () => {
+      const v = inp.value, c = nameLocal(v), h = document.getElementById('nmHint');
+      document.getElementById('nmCnt').textContent = [...v].length + '/16';
+      document.getElementById('nmPv').innerHTML = namePreview(c.ok ? c.name : v.trim());
+      if (c.ok || !c.error) h.innerHTML = "<b>3–16 characters</b> &middot; letters, digits, spaces, . _ - '"; else h.textContent = NAME_ERR[c.error];
+      document.getElementById('nmHintW').classList.toggle('bad', !!(!c.ok && c.error));
+      document.getElementById('nmSave').disabled = !c.ok || (S.acct.nameSet && c.name === S.acct.name);
+    };
+    inp.addEventListener('input', upd);
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !document.getElementById('nmSave').disabled) { e.preventDefault(); ACTIONS.namesave(); } });
+    if (!APP || !first) setTimeout(() => { try { inp.focus(); } catch (e) { } }, 250);
+    upd();
   }
   // Light tap on the phone when a spin lands (Android app with the Haptics plugin; nothing anywhere else).
   function tapFeel() {
@@ -1646,7 +1706,7 @@
     return `<div class="awg big">${card('Most Valuable Player', A.mvp, f(A.mvp.ppg) + ' pts &middot; ' + f(A.mvp.rpg) + ' reb &middot; ' + f(A.mvp.apg) + ' ast', 'cup')}
       ${card('Defensive Player of the Year', A.dpoy, f(A.dpoy.spg) + ' stl &middot; ' + f(A.dpoy.bpg) + ' blk', 'shield')}
       ${A.sixth ? card('Sixth Man of the Year', A.sixth, f(A.sixth.ppg) + ' pts off the bench', 'star') : ''}
-      <div class="awc ${A.coach.isUser ? 'me' : ''}">${trophy('clip', '', 54)}<div class="awx">${A.coach.isUser ? '<div class="yours">Yours</div>' : ''}<div class="al">Coach of the Year</div><div class="an">${A.coach.isUser ? esc(pubName(S.acct && S.acct.name) || 'You') : esc(A.coach.team)}</div><div class="at">${A.coach.w}&ndash;${A.coach.l}</div></div></div></div>
+      <div class="awc ${A.coach.isUser ? 'me' : ''}">${trophy('clip', '', 54)}<div class="awx">${A.coach.isUser ? '<div class="yours">Yours</div>' : ''}<div class="al">Coach of the Year</div><div class="an">${A.coach.isUser ? esc((S.acct && S.acct.name) || 'You') : esc(A.coach.team)}</div><div class="at">${A.coach.w}&ndash;${A.coach.l}</div></div></div></div>
       <div class="awg" style="margin-top:10px">${lead('Scoring leader', A.leaders.pts, 'ppg', 'PTS')}${lead('Rebounding leader', A.leaders.reb, 'rpg', 'REB')}${lead('Assists leader', A.leaders.ast, 'apg', 'AST')}${lead('Steals leader', A.leaders.stl, 'spg', 'STL')}${lead('Blocks leader', A.leaders.blk, 'bpg', 'BLK')}</div>
       <div class="eyebrow" style="margin-top:16px">All-League</div><div class="awts">${teams(A.allLeague, ['First Team', 'Second Team', 'Third Team'])}</div>
       <div class="eyebrow" style="margin-top:16px">All-Defensive</div><div class="awts">${teams(A.allDef, ['First Team', 'Second Team'])}</div>`;
@@ -1659,13 +1719,12 @@
   }
   // Big showcase of the honours the user earned this season
   const sn = n => { if (!APP) return n; const s = String(n || '').trim(), m = s.match(/^(\S+)\s+(.+)$/); return m && !/\./.test(m[1]) && m[1].length > 2 ? m[1][0] + '. ' + m[2] : s; };
-  const pubName = n => { const p = String(n || '').trim().split(/\s+/).filter(Boolean); return p.length > 1 ? p[0] + ' ' + p[p.length - 1][0].toUpperCase() + '.' : p[0] || ''; };
   function trophyCase(L) {
     const mine = ((L.awards && L.awards.mine) || []).concat((L.poAwards && L.poAwards.mine) || []);
     if (L.phase === 'champion') mine.unshift(L.R.id === 'el' ? 'EuroLeague Champions' : 'NBA Champions');
     if (!mine.length) return '';
     const icon = s => /Champions/.test(s) ? ['ball', ''] : /Finals MVP|^MVP/.test(s) ? ['cup', ''] : /Defensive Player/.test(s) ? ['shield', ''] : /Coach/.test(s) ? ['clip', ''] : /Scoring/.test(s) ? ['medal', 'PTS'] : /Rebound/.test(s) ? ['medal', 'REB'] : /Assist/.test(s) ? ['medal', 'AST'] : /Steal/.test(s) ? ['medal', 'STL'] : /Block/.test(s) ? ['medal', 'BLK'] : ['star', ''];
-    const A = L.awards || {}, P = L.poAwards || {}, me = pubName(S.acct && S.acct.name) || S.teamName;
+    const A = L.awards || {}, P = L.poAwards || {}, me = (S.acct && S.acct.name) || S.teamName;
     const who = s => {
       const nm = x => x ? sn(x.name) : '';
       if (/Champions/.test(s)) return S.teamName;
@@ -1905,7 +1964,7 @@
         else if (endRun && !S.run) { if (runId) dropDone(runId); else clearRun(); }
         if (S.acct) gate.then(() => xpOv(verdictRw(v)));
         showVerdict(v);
-        reviewMark(v, champ || r.w >= G * 0.75);
+        reviewMark(v, champ || r.w >= G * 0.6);
         // In the app the ad waits until the rewards overlay is closed; if it was closed before the server answered, it comes now.
         if (v.state === 'saved' || v.state === 'guest') { if (APP && v.reward && !S.xpClosed) S.pendingAd = true; else setTimeout(() => window.Ads && Ads.interstitial(), 1200); }
       });
@@ -2069,7 +2128,7 @@
     }
     const eq = p.equipped || {}, pct = p.max ? 100 : Math.round(100 * p.into / p.span), title = titleOf(eqItem(eq, 'title').id);
     const head = `<div class="phead"><h2>${APP ? "Shop" : "Profile"}</h2><button class="btn pri" data-a="profback">Back</button></div>
-      <div class="panel prof"><div class="pn"><b style="${fxStyle(eqItem(eq, 'namefx').id)}">${esc(S.acct.name)}</b>${title ? `<span class="ptl">${esc(title)}</span>` : ''}</div>
+      <div class="panel prof"><div class="pn"><b style="${fxStyle(eqItem(eq, 'namefx').id)}">${esc(S.acct.name)}</b>${title ? `<span class="ptl">${esc(title)}</span>` : ''}${S.acct.nameSet != null ? '<button class="btn sm nmed" data-a="namechange">Change name</button>' : ''}</div>
         <div class="plv"><div class="pl1">Level <b>${p.level}</b></div><div class="pcoins">${COIN}<b>${p.coins}</b> coins</div></div>
         <div class="lvbar big"><i style="width:${pct}%"></i></div>
         <div class="rwl">${p.max ? 'Max level' : p.into + ' / ' + p.span + ' XP to level ' + (p.level + 1)} &middot; ${p.xp} XP total</div>
@@ -3138,11 +3197,16 @@
       <div class="eyebrow" style="margin:16px 0 8px">Shot chart</div>${shotChart(G)}
       <div class="ctrl"><button class="btn pri" data-a="finish">Continue</button></div></div></div>`);
   }
-  const closeModal = () => document.querySelectorAll('.modal').forEach(m => {
-    // The series card at the end of a season holds back the XP and coin reveal. Closing it any other way (Android Back) must release it too.
-    if (m.querySelector('[data-a=seriesok]') && S.seriesGate) { const g = S.seriesGate; S.seriesGate = null; setTimeout(g, 0); }
-    m.remove();
-  });
+  const closeModal = () => {
+    document.querySelectorAll('.modal').forEach(m => {
+      // The series card at the end of a season holds back the XP and coin reveal. Closing it any other way (Android Back) must release it too.
+      if (m.querySelector('[data-a=seriesok]') && S.seriesGate) { const g = S.seriesGate; S.seriesGate = null; setTimeout(g, 0); }
+      if (m.classList.contains('nmw')) S.nameSkip = true;   // the coach-name sheet closed with Back counts as "Not now"
+      m.remove();
+    });
+    // A dialog that was open when the menu appeared (e.g. "Welcome back") held back the menu prompts; they may come now.
+    if (S.screen === 'menu' && !S.prompted && S.acctReady) menuArrive();
+  };
   function routeByPhase() {
     const ph = S.L.phase;
     if (['eliminated', 'champion', 'done'].includes(ph)) { S.saved = false; go('end'); } else if (ph === 'playoffs') { go('po'); seriesNews(); poSnapTake(); } else go('hub');
@@ -3275,6 +3339,22 @@
 
   // ---------- actions ----------
   const ACTIONS = {
+    nameskip() { S.nameSkip = true; closeModal(); },
+    namechange() { nameSheet(false); },
+    async namesave() {
+      const inp = document.getElementById('nmIn'), b = document.getElementById('nmSave'), h = document.getElementById('nmHint'); if (!inp || !b) return;
+      const c = nameLocal(inp.value); if (!c.ok) return;
+      b.disabled = true; b.textContent = 'Saving...';
+      const fail = m => { h.textContent = m; document.getElementById('nmHintW').classList.add('bad'); b.textContent = 'Save name'; b.disabled = false; };
+      try {
+        const r = await api('/api/me', { method: 'POST', body: JSON.stringify({ op: 'name', name: c.name }) });
+        S.acct.name = r.name; S.acct.nameSet = true; closeModal(); ranksReset(); renderAcct(); render(); toast('Coach name saved');
+      } catch (e) {
+        const er = e && e.code;
+        if (er === 'wait') return fail(`You can change your name again in ${Math.max(1, Math.ceil((e.body.wait || 3600) / 3600))} h.`);
+        fail(NAME_ERR[er] || 'Could not save the name. Check your connection and try again.');
+      }
+    },
     home() {
       if (S.screen === 'loading' || S.screen === 'menu') return; if (S.screen === 'game') { locked(); return; }
       if (APP && ['draft', 'prep', 'coach', 'hub', 'trade', 'po'].includes(S.screen)) { askLeave(); return; }
@@ -3693,7 +3773,7 @@
         if (S.verdict.state === 'error') { S.resume = null; readStored(); flushDone(); }   // keep the unsent season and try again in the background
         else clearRun();
       }
-      go('menu'); reviewAsk();
+      go('menu');
     },
     appupdate() {
       closeModal(); const U = nativePlugin('AppUpdate'), i = S.updInfo || {}; if (!U) return; T('update_click');
@@ -3898,7 +3978,7 @@
     try { S.lview = localStorage.getItem('ps_lview') === 'court' ? 'court' : 'list'; } catch (e) { }
     setPool(); readStored(); S.screen = 'menu'; render(); T('app_open', { comp: S.comp }); S.acctReady = initAccount().catch(() => { }); S.acctReady.then(() => flushDone());
     if (APP) setInterval(tipTick, 400);
-    if (APP) setTimeout(updateCheck, 4000);
+    if (APP) setTimeout(menuArrive, 2500);
     setTimeout(() => { Object.values(COMPS).forEach(c => { if (!S.cache[c.id]) fetch(c.file).then(r => r.json()).then(D => { if (!S.cache[c.id]) S.cache[c.id] = Core.mkTeams(D); }).catch(() => { }); }); }, 2500);
   }).catch(loadFailed);
   window.__S = S; window.__dp = dp; window.__xpov = xpOv; window.__render = render; window.__setProg = setProg; window.__celebrate = celebrate;
