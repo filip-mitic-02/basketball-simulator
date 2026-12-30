@@ -260,3 +260,25 @@ test('coach rules: subs at a pause and a feed mid-play need no timeout and repla
   assert.throws(() => C.replay(o, [['lg', [[5, 'F', 0], [6, 'F', 1]]]]), /feed/, 'a second feed while one runs is rejected');
   assert.throws(() => C.replay(o, [['lg', [[5, 'P', { tempo: 'fast' }]]]]), /closed/, 'tactics with no stop are rejected');
 });
+test('the computer calls timeouts against runs (3 or so a game), and each one opens a coaching window that replays exactly', () => {
+  const o = { picks: draft(p => p.ovr), pool, seed: 11, hard: false, name: 'T' };
+  const SE = C.createSeason(o); let calls = 0, games = 0, coached = 0;
+  for (let g = 0; g < 30; g++) {
+    const G = C.beginLive(SE, false); G.fast = true; const opp = 1 - G.userSide, t0 = G.to[opp];
+    while (!G.over) {
+      C.step(SE, G);
+      if (G.aiToNow) {
+        assert.ok(G.coachOpen || G.over, 'an opponent timeout opens the window');
+        const u = G.userSide, bench = G.teams[u].players.map((_, i) => i).filter(i => !G.on[u].includes(i) && G.st[u][i].pf < G.R.fo);
+        if (bench.length && !G.over) { const five = G.on[u].slice(); five[4] = bench[0]; if (C.lineup(SE, G, five, false)) coached++; }
+      }
+    }
+    calls += t0 - G.to[opp]; games++; C.finishLive(SE, G);
+  }
+  const avg = calls / games;
+  assert.ok(avg >= 2 && avg <= 5, 'timeouts per game ' + avg);
+  assert.ok(coached > 10, 'subs made during opponent timeouts: ' + coached);
+  finishSeason(SE);
+  const R2 = C.replay(o, JSON.parse(JSON.stringify(SE.log)));
+  assert.equal(R2.L.rec[0].w, SE.L.rec[0].w); assert.equal(R2.L.phase, SE.L.phase);
+});

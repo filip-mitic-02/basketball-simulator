@@ -192,7 +192,7 @@
       r, teams, plans, R, fast: !!opts.fast,
       q: 1, clock: R.q, score: [0, 0], qs: [[], []], qStart: [0, 0],
       poss: r() < 0.5 ? 0 : 1, firstPoss: null, over: false, ot: 0,
-      mom: [0, 0], to: [R.to, R.to], tf: [0, 0], feed: [null, null], feedLeft: [0, 0], dbl: [null, null], fh: [{}, {}],
+      mom: [0, 0], to: [R.to, R.to], toQ: [0, 0], run: [0, 0], lastSc: -1, aiToNow: false, toLate: [0, 0], tf: [0, 0], feed: [null, null], feedLeft: [0, 0], dbl: [null, null], fh: [{}, {}],
       fb: false, putback: false, elapsed: 0, sinceSub: [0, 0], runPts: [0, 0], bo: [{ n: 0, p: 0, dp: 0 }, { n: 0, p: 0, dp: 0 }],
       log: [], st: [], en: [], form: [], tform: [0, 0], es: [1, 1], heat: [], on: [], sub: [0, 0]
     };
@@ -243,6 +243,7 @@
 
   // ---------- Jedan posed ----------
   function possession(G) {
+    G.aiToNow = false;
     G.np = (G.np | 0) + 1;                   // possessions played so far (used to place coaching actions in the replay log)
     const o = G.poss, d = 1 - o;
     const P = G.teams[o].players, Q = G.teams[d].players;
@@ -427,6 +428,7 @@
   }
   function addPts(G, t, pts) {
     G.score[t] += pts;
+    G.run[t] += pts; G.run[1 - t] = 0; G.lastSc = t;   // unanswered points, for the computer's timeouts
     for (let k = 0; k < 5; k++) { G.st[t][G.on[t][k]].pm += pts; G.st[1 - t][G.on[1 - t][k]].pm -= pts; }
     addMom(G, t, 0.05 * pts);
   }
@@ -522,7 +524,7 @@
       for (let i = 0; i < G.en[t].length; i++) G.en[t][i] = Math.min(100, G.en[t][i] + rest);
       G.tf[t] = 0; G.to[t] = G.q === 4 ? G.to[t] : G.to[t];
     }
-    G.mom = [0, 0];
+    G.mom = [0, 0]; G.toQ = [0, 0]; G.run = [0, 0];
     if (G.q >= 4) { G.q++; G.ot++; G.clock = G.R.ot; G.poss = G.r() < 0.5 ? 0 : 1; }
     else {
       G.q++; G.clock = G.R.q;
@@ -621,16 +623,29 @@
       maybeTimeoutAI(G, t);
     }
   }
+  // The computer's coach stops the other team's runs and keeps timeouts for the finish:
+  // a run of 8+ unanswered points (or strong momentum) brings a timeout, at most one per quarter before the fourth
+  // (two in the fourth) unless the run reaches 12; two are kept for the last three minutes; trailing by 1-3 in the
+  // last minute, right after the other team scored, the coach stops the game to set up the attack.
   function maybeTimeoutAI(G, t) {
-    if (!(G.aiTeam && G.aiTeam[t])) return;
+    if (!(G.aiTeam && G.aiTeam[t]) || G.over) return;
     if (G.to[t] <= 0 || G.clock <= 30 && G.q < 4) return;
-    if (G.mom[1 - t] > 0.62 && G.r() < 0.5) callTimeout(G, t);
+    const o = 1 - t, end = G.q >= 4 && G.clock <= 180, run = G.run[o], d = G.score[o] - G.score[t];
+    if (end && G.clock <= 60 && G.lastSc === o && d >= 1 && d <= 3 && !G.toLate[t]) { G.toLate[t] = 1; callTimeout(G, t); return; }
+    if (!end && G.to[t] <= 2) return;
+    if (G.toQ[t] >= (G.q < 4 ? 1 : 2) && run < 12) return;
+    if (run >= 7 && G.lastSc === o) { if (G.r() < 0.85) callTimeout(G, t); }
+    else if (G.mom[o] > 0.35 && G.lastSc === o && G.r() < 0.3) callTimeout(G, t);
+    else if (!G.toQ[t] && G.q < 4 && G.clock < 420 && G.lastSc === o && d >= 0 && G.r() < 0.14) callTimeout(G, t);   // a quarter without a stoppage: rest and reset
   }
 
   function callTimeout(G, t) {
     if (G.to[t] <= 0 || G.over) return false;
-    G.to[t]--;
-    for (let k = 0; k < 5; k++) { const i = G.on[t][k]; G.en[t][i] = Math.min(100, G.en[t][i] + 9); }
+    G.to[t]--; G.toQ[t]++; G.run[1 - t] = 0;
+    if (G.aiTeam && G.aiTeam[t] && !G.aiTeam[1 - t]) G.aiToNow = true;   // the coach of the other side (the player) gets a window too
+    // the computer's own timeouts rest its players less, so calling them more often does not make it stronger overall
+    const rest = G.aiTeam && G.aiTeam[t] && !G.aiTeam[1 - t] ? 3 : 9;
+    for (let k = 0; k < 5; k++) { const i = G.on[t][k]; G.en[t][i] = Math.min(100, G.en[t][i] + rest); }
     G.mom[1 - t] = Math.min(0, G.mom[1 - t]) * 0.2; G.mom[t] = Math.max(G.mom[t], 0);
     ev(G, { k: 'to', t, left: G.to[t] });
     subReview(G, t, true);

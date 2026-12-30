@@ -9,7 +9,7 @@
 
   // Bump whenever engine.js, league.js, core.js or data.json change in a way that can alter a result.
   // tests/sim-lock.test.js fails if the files change without a bump.
-  const VERSION = 'sim-2026-12-21.1';
+  const VERSION = 'sim-2026-12-30.1';
   const DRAFT_ROUNDS = 10, MAX_SKIPS = 1, MAX_BONUS_SPINS = 2, MIN_Y = 1950, MAX_Y = 2026, MIN_POOL = 60;
   const PLAN_AUTO = ['auto', 'forced', 'manual'];
 
@@ -146,7 +146,7 @@
     skipMoment(G);
     const q = G.q;
     E.step(G);
-    G.coachOpen = !G.over && G.q !== q; G.subOpen = false;
+    G.coachOpen = !G.over && (G.q !== q || G.aiToNow); G.subOpen = false;   // a break, or a timeout called by the other coach
     afterStep(G);
   }
   // Substitutions need a dead ball: a break or timeout (coachOpen), or the coach pausing between possessions,
@@ -452,7 +452,7 @@
             }
             if (G.over) break;
             skipMoment(G);
-            const q = G.q; E.step(G); G.coachOpen = !G.over && G.q !== q; G.subOpen = false;
+            const q = G.q; E.step(G); G.coachOpen = !G.over && (G.q !== q || G.aiToNow); G.subOpen = false;
             afterStep(G);
             if (G.np > 2500) bad('runaway');
           }
