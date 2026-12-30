@@ -1718,3 +1718,74 @@ body.app .ev2.big{background:linear-gradient(90deg,rgba(255,182,39,.07),transpar
 body.app .ev.ev2.qe{display:flex;justify-content:center;gap:10px;padding:8px 12px;background:rgba(255,182,39,.07);border-top:1px solid rgba(255,182,39,.25);border-bottom:1px solid rgba(255,182,39,.25);font:700 11px/1 var(--display);letter-spacing:.14em;text-transform:uppercase;color:var(--amber)}
 body.app .ev.ev2.qe::before{display:none}
 body.app .ev.ev2.qe b{color:var(--text);letter-spacing:.04em}
+
+/* ---------- home (app) ---------- */
+body.app .am2{display:flex;flex-direction:column;gap:12px}
+body.app .am2 .amc{margin:0}
+body.app .amr{display:flex;align-items:center;gap:12px;width:100%;padding:11px 12px;border-radius:16px;border:1px solid rgba(255,182,39,.55);background:linear-gradient(90deg,rgba(255,182,39,.16),rgba(255,182,39,.04));color:var(--text);text-align:left;cursor:pointer}
+body.app .amr .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+body.app .amr small{font:700 9.5px/1 var(--display);letter-spacing:.14em;text-transform:uppercase;color:var(--amber)}
+body.app .amr b{font:800 17px/1 var(--display);text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.app .amr em{font-style:normal;font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.app .amr .rp{margin:0;width:42px;height:42px;min-width:42px;max-height:42px;aspect-ratio:1/1;flex:0 0 42px;align-self:center;padding:0;box-sizing:border-box;border-radius:50%;display:grid;place-items:center;background:linear-gradient(#ffc24a,#f59e0b);color:#0b1220;box-shadow:0 4px 14px rgba(245,158,11,.35)}
+body.app .amr .rp svg{display:block;width:18px;height:18px;transform:translateX(1.5px)}
+body.app .amh{position:relative;overflow:hidden;padding:16px 16px 14px;border-radius:18px;border:1px solid var(--line);background:radial-gradient(90% 120% at 100% 0%,rgba(255,182,39,.16),transparent 60%),linear-gradient(#151e2f,#101826)}
+body.app .amh::after{content:"";position:absolute;right:-60px;top:-60px;width:200px;height:200px;border-radius:50%;border:2px solid rgba(255,182,39,.12);box-shadow:0 0 0 26px rgba(255,182,39,.04)}
+body.app .amh .am-t{position:relative;z-index:1;font:800 30px/1 var(--display);text-transform:uppercase;letter-spacing:.01em}
+body.app .amh .am-t em{font-style:normal;color:var(--amber);white-space:nowrap}
+body.app .ams{position:relative;z-index:1;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:14px}
+body.app .ams>div{display:flex;flex-direction:column;gap:3px;padding:9px 10px;border-radius:12px;background:rgba(10,16,28,.55);border:1px solid var(--line)}
+body.app .ams span{font:700 9px/1 var(--display);letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+body.app .ams b{font:800 20px/1 var(--display);color:var(--text)}
+body.app .ams small{font-size:10.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.app .amst{position:relative;z-index:1;display:flex;align-items:center;gap:6px;margin-top:14px}
+body.app .amst>div{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center}
+body.app .amst .ic{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;color:var(--amber);background:rgba(255,182,39,.12);box-shadow:inset 0 0 0 1px rgba(255,182,39,.35);margin-bottom:3px}
+body.app .amst .ic svg{width:18px;height:18px}
+body.app .amst b{font:800 13px/1 var(--display);text-transform:uppercase;letter-spacing:.04em}
+body.app .amst small{font-size:10.5px;color:var(--mute)}
+body.app .amst>i{width:14px;height:1px;background:linear-gradient(90deg,transparent,rgba(255,182,39,.6),transparent);margin-bottom:22px}
+body.app .amg{position:relative;z-index:1;margin-top:12px;font-size:12px;color:var(--mute)}
+body.app .ame{padding:12px 12px 6px;border-radius:16px;border:1px solid var(--line);background:#121a28}
+body.app .ame .hd{display:flex;align-items:baseline;gap:8px}
+body.app .ame .hd span{font:700 10.5px/1 var(--display);letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
+body.app .ame .hd b{font:800 20px/1 var(--display);color:var(--amber)}
+body.app .ame .hd small{margin-left:auto;font:700 11px/1 var(--display);letter-spacing:.06em;color:var(--mute)}
+body.app .amchips{display:flex;gap:6px;margin:10px -12px 2px;padding:0 12px 2px;overflow-x:auto;scrollbar-width:none}
+body.app .amchips::-webkit-scrollbar{display:none}
+body.app .amchips button{flex:none;height:32px;padding:0 13px;border-radius:999px;border:1px solid var(--line2);background:#0f1726;color:var(--mute);font:700 13px/1 var(--display);letter-spacing:.04em;cursor:pointer}
+body.app .amchips button.on{border-color:var(--amber);background:rgba(255,182,39,.14);color:var(--text)}
+body.app .ame .range{margin-top:4px}
+body.app .ame #eranote:empty{display:none}
+body.app .amm{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+body.app .amm button{display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:14px;border:1px solid var(--line2);background:#121a28;color:var(--text);text-align:left;cursor:pointer}
+body.app .amm button.on{border-color:var(--amber);background:linear-gradient(rgba(255,182,39,.12),rgba(255,182,39,.04));box-shadow:0 0 0 1px rgba(255,182,39,.25)}
+body.app .amm .mi{width:36px;height:36px;flex:none;border-radius:10px;display:grid;place-items:center;background:rgba(10,16,28,.6);box-shadow:inset 0 0 0 1px var(--line2)}
+body.app .amm .mi svg{width:24px;height:24px}
+body.app .amm .mt{display:flex;flex-direction:column;gap:3px;min-width:0}
+body.app .amm b{font:800 16px/1 var(--display);text-transform:uppercase;letter-spacing:.03em}
+body.app .amm b em{font-style:normal;font-size:11px;color:#ff8a4c;margin-left:3px}
+body.app .amm small{font-size:11.5px;color:var(--mute);white-space:nowrap}
+body.app .am2 .am-minfo:empty{display:none}
+body.app .amgo{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:100%;min-height:62px;border:0;border-radius:14px;background:linear-gradient(#ff8a3c,#ff6b1a);color:#1a0d02;cursor:pointer;box-shadow:0 8px 22px rgba(255,107,26,.3)}
+body.app .amgo b{display:flex;align-items:center;gap:8px;font:800 20px/1 var(--display);letter-spacing:.12em;text-transform:uppercase}
+body.app .amgo small{font:700 11px/1 var(--display);letter-spacing:.1em;text-transform:uppercase;opacity:.75}
+body.app .amgo:disabled{opacity:.45;box-shadow:none}
+body.app .amm .mode::after,body.app .amm .mode.on::after{display:none}
+body.app .amlb{display:block;width:100%;padding:10px 12px 6px;border-radius:16px;border:1px solid var(--line);background:#121a28;color:var(--text);text-align:left;cursor:pointer}
+body.app .amlb .hd{display:flex;align-items:center;margin-bottom:4px}
+body.app .amlb .hd span{font:700 10.5px/1 var(--display);letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
+body.app .amlb .hd em{margin-left:auto;font:700 11px/1 var(--display);font-style:normal;letter-spacing:.1em;text-transform:uppercase;color:var(--amber)}
+body.app .amlr{display:grid;grid-template-columns:30px minmax(0,1fr) 52px 48px;align-items:center;gap:6px;padding:7px 0;border-top:1px solid rgba(255,255,255,.04)}
+body.app .amlr.me{margin:0 -6px;padding:7px 6px;border-radius:10px;background:rgba(255,182,39,.1);border-top-color:transparent}
+body.app .amlr .rk{font:800 13px/1 var(--display);color:var(--mute)}
+body.app .amlr .rk i{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;font-style:normal;font-size:12px;color:#0b1220}
+body.app .amlr .rk i.m1{background:linear-gradient(#ffd77a,#f0a500)}
+body.app .amlr .rk i.m2{background:linear-gradient(#e8eef8,#a9b6c9)}
+body.app .amlr .rk i.m3{background:linear-gradient(#f0b27a,#b8692c)}
+body.app .amlr .nm{display:flex;flex-direction:column;gap:2px;min-width:0}
+body.app .amlr .nm b{font:700 14px/1.1 var(--display);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.app .amlr .nm small{font-size:10.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.app .amlr .rc{font:700 13px/1 var(--display);color:#c4cfe0;text-align:right}
+body.app .amlr .sc{font:800 14px/1 var(--display);color:var(--amber);text-align:right}
+body.app .amle{padding:10px 0 8px;font-size:12.5px;color:var(--mute)}

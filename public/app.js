@@ -21,9 +21,9 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const MIN_POOL = 60;
   const COMPS = {
-    nba: { id: 'nba', name: 'NBA', file: 'data.json', minY: 1950, maxY: 2026, from: 1980, to: 1999, ticks: [1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020, 2026],
+    nba: { id: 'nba', name: 'NBA', file: 'data.json', minY: 1950, maxY: 2026, from: 1950, to: 2026, ticks: [1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020, 2026],
       presets: [['All-Time', 1950, 2026], ['1950s', 1950, 1959], ['1960s', 1960, 1969], ['1970s', 1970, 1979], ['1980s', 1980, 1989], ['1990s', 1990, 1999], ['2000s', 2000, 2009], ['2010s', 2010, 2019], ['2020s', 2020, 2026]] },
-    el: { id: 'el', name: 'EuroLeague', file: 'data-el.json', minY: 2000, maxY: 2026, from: 2010, to: 2026, ticks: [2000, 2005, 2010, 2015, 2020, 2026],
+    el: { id: 'el', name: 'EuroLeague', file: 'data-el.json', minY: 2000, maxY: 2026, from: 2000, to: 2026, ticks: [2000, 2005, 2010, 2015, 2020, 2026],
       presets: [['All-Time', 2000, 2026], ['2000s', 2000, 2009], ['2010s', 2010, 2019], ['2020s', 2020, 2026]] }
   };
   const CF = () => COMPS[S.comp || 'nba'];
@@ -35,7 +35,7 @@
   const AUTO_I = { auto: 'Automatic', forced: 'Forced only', manual: 'Manual' };
 
   const S = {
-    screen: 'loading', comp: 'nba', cache: {}, from: 1980, to: 1999, hard: false, teams: [], pool: [], D: null, user: null, plan: null, L: null, G: null, live: null,
+    screen: 'loading', comp: 'nba', cache: {}, from: 1950, to: 2026, hard: false, teams: [], pool: [], D: null, user: null, plan: null, L: null, G: null, live: null,
     acct: null, runs: [], board: [], saved: false, teamName: (() => { try { return (localStorage.getItem('ps_tname') || '').trim().slice(0, 24) || 'My Team'; } catch (e) { return 'My Team'; } })(), coachBack: 'hub', revealed: false
   };
 
@@ -740,6 +740,7 @@
     document.getElementById('yrtxt').innerHTML = S.from === CF().minY && S.to === CF().maxY ? 'All-Time' : S.from + ' &ndash; ' + S.to;
     document.getElementById('eranote').innerHTML = eraInfo();
     document.getElementById('startbtn').disabled = S.pool.length < MIN_POOL;
+    if (APP) { const era = S.from === CF().minY && S.to === CF().maxY ? 'All-Time' : S.from + '&ndash;' + S.to, n = document.querySelector('.ame .hd small'), g = document.querySelector('#startbtn small'); if (n) n.textContent = S.pool.length + ' teams'; if (g) g.innerHTML = `${CF().name} &middot; ${era} &middot; ${S.hard ? 'Hard' : 'Normal'}`; }
     document.querySelectorAll('#presets button').forEach(b => b.classList.toggle('on', +b.dataset.f === S.from && +b.dataset.t === S.to));
   }
 
@@ -1122,25 +1123,49 @@
     const rcomp = S.run ? S.runCfg && S.runCfg.comp : S.stored && S.stored.comp, lg = COMPS[rcomp] ? COMPS[rcomp].name + ' ' : '';
     return `${msg}<button class="btn amb go rsbtn" data-a="resumerun" ${S.restoring ? 'disabled' : ''}>Resume ${lg}${resumeStage() === 'draft' ? 'draft' : 'season'}</button>`;
   }
-  function appMenu() {
+  // ---------- home (app) ----------
+  const AMIC = {
+    spin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v4M12 16.5v4M3.5 12h4M16.5 12h4"/><circle cx="12" cy="12" r="2"/></svg>',
+    team: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3.5 19c.8-3 3-4.5 5.5-4.5s4.7 1.5 5.5 4.5"/><circle cx="17" cy="9" r="2.3"/><path d="M16 14.6c2 .2 3.6 1.5 4.3 3.9"/></svg>',
+    whistle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10h11l3-3h3v5a6 6 0 1 1-11 3.3"/><circle cx="9" cy="15" r="2"/></svg>',
+    play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>'
+  };
+  function amResume() {
+    const msg = S.restoreMsg ? `<p class="note rsmsg">${esc(S.restoreMsg)}</p>` : '';
+    if (!resumable()) return msg;
+    const live = S.run && S.resume, st = S.stored || {}, rcomp = live ? S.runCfg && S.runCfg.comp : st.comp, stage = resumeStage();
+    const nm = live ? S.teamName : st.name || S.teamName || 'My Team', from = live ? S.runCfg && S.runCfg.from : st.from, to = live ? S.runCfg && S.runCfg.to : st.to;
+    const lg = COMPS[rcomp] ? COMPS[rcomp].name : '', L = live && S.L, r = L && L.rec && L.rec[0];
+    const what = stage === 'draft' ? `Draft &middot; ${live && S.D ? S.D.picks.length : (st.d && st.d.round) || 0}/10 picked` : L && L.phase === 'playoffs' ? 'Playoffs' : r ? `Season &middot; ${r.w}-${r.l}` : 'Season in progress';
+    return `${msg}<button class="amr" data-a="resumerun" ${S.restoring ? 'disabled' : ''}>${teamMono(nm, 38)}<span class="tx"><small>Continue where you left off</small><b>${esc(nm)}</b><em>${lg}${from ? ' &middot; ' + from + '&ndash;' + to : ''} &middot; ${what}</em></span><span class="rp">${AMIC.play}</span></button>`;
+  }
+  // The three tiles for a returning player (best season, seasons, rank), or how the game works for a new one.
+  function amStats() {
     const runs = (S.runs || []).filter(r => (r.comp || 'nba') === S.comp);
-    const best = runs.slice().sort((a, b) => (b.score || 0) - (a.score || 0))[0];
-    return `<div class="am">
-      <div class="comps seg" id="comps">${Object.values(COMPS).map(c => `<button class="${S.comp === c.id ? 'on' : ''}" data-a="comp" data-v="${c.id}">${c.name}</button>`).join('')}</div>
-      ${resumeHtml()}
-      <div class="am-hero"><div class="am-t">Draft 10.<br>Coach them to <em style="white-space:nowrap">${RL().games}-0</em>.</div>
-        <div class="am-s">${S.acct ? (best ? 'Your best: <b class="led">' + best.w + '-' + best.l + '</b> &middot; ' + esc(trRes(best.res)) : 'No saved seasons yet.') : 'Guest: results are not saved.'}</div></div>
-      <section class="am-sec"><div class="eyebrow">Era <span class="led num" id="yrtxt">${S.from === CF().minY && S.to === CF().maxY ? 'All-Time' : S.from + ' &ndash; ' + S.to}</span></div>
-        <div class="am-eras" id="presets" style="grid-template-columns:repeat(${CF().presets.length === 4 ? 4 : 3},minmax(0,1fr))">${CF().presets.map(p => `<button class="et ${S.from === p[1] && S.to === p[2] ? 'on' : ''}" data-a="preset" data-f="${p[1]}" data-t="${p[2]}"><b>${p[0]}</b><span>${p[1]}&ndash;${p[2]}</span></button>`).join('')}</div>
+    const best = runs.slice().sort((a, b) => (b.score || 0) - (a.score || 0))[0], lb = lbOf(), me = lb && lb.me;
+    if (best && S.acct && !lb.loaded && !lb.busy && !lb.err) setTimeout(() => lbLoad('first'), 0);   // only for the rank tile
+    const perfect = runs.filter(r => r.l === 0 && r.w >= RL().games).length;
+    return best ? `<div class="ams" id="amstats"><div><span>Best season</span><b class="num">${best.w}-${best.l}</b><small>${esc(trRes(best.res))}</small></div><div><span>Seasons</span><b class="num">${runs.length}</b><small>${perfect ? perfect + ' perfect' : 'saved'}</small></div><div><span>Rank</span><b class="num">${me && me.rank ? '#' + me.rank : '&ndash;'}</b><small>${me && me.score ? me.score + ' pts' : 'leaderboard'}</small></div></div>`
+      : `<div class="amst" id="amstats">${[[AMIC.spin, 'Spin', 'a random roster'], [AMIC.team, 'Draft 10', 'one player each'], [AMIC.whistle, 'Coach', RL().games + ' games']].map(([ic, t, d], k) => `<div><span class="ic">${ic}</span><b>${t}</b><small>${d}</small></div>${k < 2 ? '<i></i>' : ''}`).join('')}</div>`;
+  }
+  function appMenu() {
+    const stats = amStats();
+    const sub = S.acct ? '' : '<div class="amg">Playing as guest: sign in to save results and appear on the leaderboard.</div>';
+    const pr = CF().presets, era = S.from === CF().minY && S.to === CF().maxY ? 'All-Time' : S.from + '&ndash;' + S.to;
+    return `<div class="am am2">
+      <div class="gotab amc" id="comps">${Object.values(COMPS).map(c => `<button class="${S.comp === c.id ? 'on' : ''}" data-a="comp" data-v="${c.id}">${c.name}</button>`).join('')}</div>
+      ${amResume()}
+      <div class="amh"><div class="am-t">Draft 10.<br>Coach them to <em>${RL().games}-0</em>.</div>${stats}${sub}</div>
+      <section class="ame"><div class="hd"><span>Era</span><b class="num" id="yrtxt">${era}</b><small class="num">${S.pool.length} teams</small></div>
+        <div class="amchips" id="presets">${pr.map(p => `<button class="${S.from === p[1] && S.to === p[2] ? 'on' : ''}" data-a="preset" data-f="${p[1]}" data-t="${p[2]}">${p[0] === 'All-Time' ? 'All-Time' : p[0].replace(/^(19|20)/, "'")}</button>`).join('')}</div>
         ${rangeHtml()}
         <div class="note" id="eranote">${eraInfo()}</div></section>
-      <section class="am-sec"><div class="eyebrow">Draft mode</div>
-        <div class="am-modes">
-          <button class="mode am-mode ${!S.hard ? 'on' : ''}" data-a="hard" data-v="0"><span class="mi">${ICON_OPEN}</span><span class="mt"><h3>Normal</h3><span class="tag">Full info</span></span></button>
-          <button class="mode am-mode ${S.hard ? 'on' : ''}" data-a="hard" data-v="1"><span class="mi">${ICON_BLIND}</span><span class="mt"><h3>Hard</h3><span class="tag hot">Score x1.5</span></span></button>
-        </div>
-        <div class="note am-minfo" id="modeinfo">${S.modeShown ? MODE_TXT[S.hard ? 1 : 0] : ''}</div></section>
-      <button class="btn pri go${S.starting ? ' busy' : ''}" data-a="start" id="startbtn" ${S.pool.length < MIN_POOL ? 'disabled' : ''}>Start draft${S.starting ? '<i class="bspin" aria-hidden="true"></i>' : ''}</button><p class="note" id="startErr" role="alert"></p>
+      <section class="amm">
+        <button class="mode ${!S.hard ? 'on' : ''}" data-a="hard" data-v="0"><span class="mi">${ICON_OPEN}</span><span class="mt"><b>Normal</b><small>Every rating visible</small></span></button>
+        <button class="mode ${S.hard ? 'on' : ''}" data-a="hard" data-v="1"><span class="mi">${ICON_BLIND}</span><span class="mt"><b>Hard <em>x1.5</em></b><small>Ratings hidden</small></span></button>
+      </section>
+      <div class="note am-minfo" id="modeinfo">${S.modeShown ? MODE_TXT[S.hard ? 1 : 0] : ''}</div>
+      <button class="amgo${S.starting ? ' busy' : ''}" data-a="start" id="startbtn" ${S.pool.length < MIN_POOL ? 'disabled' : ''}><b>Start draft${S.starting ? '<i class="bspin" aria-hidden="true"></i>' : ''}</b><small>${CF().name || S.comp.toUpperCase()} &middot; ${era} &middot; ${S.hard ? 'Hard' : 'Normal'}</small></button><p class="note" id="startErr" role="alert"></p>
     </div>`;
   }
   const rkRow = (n, who, sub, rec, sc, cls) => `<div class="lrow ${n === '' ? 'nn' : ''} ${cls || ''}">${n === '' ? '' : `<span class="ln num">${n}</span>`}<span class="lw">${who}<small>${sub}</small></span><span class="lr num">${rec}</span><span class="ls num">${sc}</span></div>`;
@@ -1171,6 +1196,7 @@
       }
     } catch (e) { lb.err = true; }
     lb.busy = false;
+    if (APP && S.screen === 'menu' && S.comp === comp) { const el = document.getElementById('amstats'); if (el) el.outerHTML = amStats(); }
     if (S.screen === 'ranks' && S.comp === comp) {
       const y = window.scrollY; render();
       if (lb.jump) { lb.jump = false; const el = document.querySelector('.llist .lrow.me'); if (el) el.scrollIntoView({ block: 'center' }); }
@@ -3595,7 +3621,7 @@
       try { S.comp = d.v; await ensureData(); } finally { S.compBusy = false; }
       S.from = CF().from; S.to = CF().to; setPool(); S.board = []; S.runs = []; loadProfile(true); render();
     },
-    hard(d) { S.hard = d.v === '1'; document.querySelectorAll('.mode').forEach((m, i) => m.classList.toggle('on', (i === 1) === S.hard)); if (APP) { S.modeShown = true; const el = document.getElementById('modeinfo'); if (el) el.textContent = MODE_TXT[S.hard ? 1 : 0]; } },
+    hard(d) { S.hard = d.v === '1'; if (APP && document.querySelector('.am2')) setTimeout(updateRangeUI, 0); document.querySelectorAll('.mode').forEach((m, i) => m.classList.toggle('on', (i === 1) === S.hard)); if (APP) { S.modeShown = true; const el = document.getElementById('modeinfo'); if (el) el.textContent = MODE_TXT[S.hard ? 1 : 0]; } },
     async start(d) {
       setPool(); if (S.pool.length < MIN_POOL || S.starting) return;
       // The account check runs when the app opens. A draft started before it finished would be a guest draft (never saved,
