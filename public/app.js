@@ -444,7 +444,8 @@
       if (!i || i.updateAvailability !== 2) return false;
       if (S.screen !== 'menu' || menuBusy()) { S.updDone = false; return false; }   // try again on the next visit to the menu
       cset('updAsk', Date.now()); S.updInfo = i; T('update_shown');
-      document.body.insertAdjacentHTML('beforeend', '<div class="modal"><div class="box"><h2>Update available</h2><p>A new version of the Perfect Season app is ready on Google Play.</p><div class="ctrl"><button class="btn pri" data-a="appupdate">Update</button><button class="btn" data-a="closemodal">Later</button></div></div></div>');
+      document.body.insertAdjacentHTML('beforeend', APP ? dlg6({ ic: D6.dl, tone: 'g', title: 'Update available', body: 'A new version of Perfect Season is ready on Google Play.', acts: btn6('pri', 'appupdate', 'Update now') + btn6('ghost', 'closemodal', 'Later') })
+        : '<div class="modal"><div class="box"><h2>Update available</h2><p>A new version of the Perfect Season app is ready on Google Play.</p><div class="ctrl"><button class="btn pri" data-a="appupdate">Update</button><button class="btn" data-a="closemodal">Later</button></div></div></div>');
       return true;
     } catch (e) { return false; }
   }
@@ -640,7 +641,7 @@
         S.poSeen = {}; S.poSnap = null; if (SE.L.po) for (let ri = 0; ri < SE.L.po.round; ri++) S.poSeen[ri] = 1;   // series already won before the app was closed
         S.run = 'season'; S.stored = null; persist(); routeByPhase();
       }
-      if (note) document.body.insertAdjacentHTML('beforeend', `<div class="modal"><div class="box"><h2>Welcome back</h2><p>${esc(note)}</p><div class="ctrl"><button class="btn pri" data-a="closemodal">Continue</button></div></div></div>`);
+      if (note) document.body.insertAdjacentHTML('beforeend', APP ? dlg6({ ic: D6.wave, title: 'Welcome back', body: esc(note), acts: btn6('pri', 'closemodal', 'Continue') }) : `<div class="modal"><div class="box"><h2>Welcome back</h2><p>${esc(note)}</p><div class="ctrl"><button class="btn pri" data-a="closemodal">Continue</button></div></div></div>`);
     } catch (e) { restoreFailed(); }
     finally { S.restoring = false; }
   }
@@ -1052,7 +1053,7 @@
     profile: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8h12l-1 12H7z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>',
     account: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>'
   };
-  const TAB_SCREENS = ['menu', 'ranks', 'profile'];
+  const TAB_SCREENS = ['menu', 'ranks', 'profile', 'ach'];
   const sv = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
   const HUB_IC = { games: sv('<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>'), table: sv('<path d="M4 6h16M4 12h16M4 18h16"/><path d="M8 3v18"/>'), stats: sv('<path d="M5 20V10M12 20V4M19 20v-7"/>'), report: sv('<path d="M9 4h6l1 2h3v14H5V6h3z"/><path d="M9 13l2 2 4-4"/>'), awards: TAB_IC.ranks, bracket: sv('<path d="M4 5h6v5H4zM4 14h6v5H4zM14 9.500h6v5h-6z"/><path d="M10 7.500h2v9h-2M12 12h2"/>'), pogames: sv('<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>'), run: sv('<path d="M4 18l5-6 4 3 7-9"/><path d="M15 6h5v5"/>') };
   function renderTabs() {
@@ -1098,6 +1099,7 @@
       if (k === 'skip') return `${SHG}<div class="shh"><h2>Simulate</h2></div><div class="shl"><button class="btn pri" data-a="gskip" data-v="q">Sim to end of quarter</button><button class="btn" data-a="gskip" data-v="g">Sim to final</button></div><p class="note" style="margin-top:12px">You can still coach at quarter breaks. Sim to final plays the rest of the game at once.</p>`;
       return `${SHG}<div class="shh"><h2>${T[k]}</h2></div>${S.gbody || ''}`;
     }
+    if (S.sheet === 'account' && APP) return acctApp();
     if (S.sheet === 'account') {
       const p = S.prog;
       const head = S.acct ? `<div class="shn"><span style="${fxStyle(eqItem(p && p.equipped, 'namefx').id)}">${esc(S.acct.name)}</span>${p ? `<small>Level ${p.level} &middot; ${p.coins} coins</small>` : ''}</div>`
@@ -1108,6 +1110,24 @@
         ${S.acct ? '<button class="btn" data-a="acctlogout">Sign out</button><button class="btn danger" data-a="acctdel">Delete my account and data</button>' : ''}</div>`;
     }
     return '';
+  }
+  function acctApp() {
+    const p = S.prog, li = (ic, t, sub, a, cls) => `<button class="d6li ${cls || ''}" data-a="${a}"><span class="ic">${ic}</span><span class="t">${t}${sub ? `<small>${sub}</small>` : ''}</span><span class="ch">${D6.chev}</span></button>`;
+    const game = `<div class="d6grp"><div class="gh">Game</div>${li(D6.book, 'Rules', 'How the draft, season and playoffs work', 'acctrules')}${li(D6.bulb, 'Show tips again', 'The short hints on each screen', 'tipsreset')}</div>`;
+    const priv = `<div class="d6grp"><div class="gh">Privacy</div>${li(D6.shield, 'Privacy policy', '', 'acctprivacy')}${window.Ads && Ads.privacyNeeded && Ads.privacyNeeded() ? li(D6.ad, 'Ad privacy choices', 'Change your consent for ads', 'adprivacy') : ''}</div>`;
+    const foot = '<div class="d6foot">Perfect Season is an independent fan game, not affiliated with the NBA or Euroleague Basketball.</div>';
+    const top = `<div class="d6shh"><h2>Account</h2><button class="d6x" data-a="sheetclose" aria-label="Close">${D6.x}</button></div>`;
+    if (!S.acct) {
+      const login = window.Ads && Ads.native ? `<button class="d6btn g" data-a="nativelogin">${D6.google}Sign in with Google</button>` : `<a class="d6btn g" href="/api/auth/login">${D6.google}Sign in with Google</a>`;
+      return `${top}<div class="d6acc"><div class="d6guest"><b class="h">Playing as guest</b><p>Everything works, but nothing is kept. Sign in to keep your seasons.</p><ul>${['Your seasons and records saved', 'A place on the leaderboard', 'XP, levels, coins and the shop', 'Achievements and titles'].map(x => `<li>${D6.check}${x}</li>`).join('')}</ul>${login}</div>${game}${priv}${foot}</div>`;
+    }
+    const eq = p && p.equipped, title = p ? titleOf(eqItem(eq, 'title').id) : '', nd = p ? PG.ACH.filter(a => (p.owned || []).includes(PG.achItem(a.id))).length : 0;
+    const nxt = p ? PG.ITEMS.filter(i => i.lv && i.lv > p.level).sort((a, b) => a.lv - b.lv)[0] : null, sl = nxt && PG.SLOTS.find(x => x.id === nxt.slot);
+    const lv = p ? `<div class="d6lvc"><div class="top"><span class="l">Level<b class="num">${p.level}</b></span><span class="n">${p.max ? 'Max level' : `<b>${p.into}</b> / ${p.span} XP to level ${p.level + 1}`}</span></div><div class="d6bar"><i style="width:${p.max ? 100 : Math.round(100 * p.into / p.span)}%"></i></div><div class="ft"><span>${p.xp} XP total</span>${nxt ? `<span>Level ${nxt.lv} unlocks ${esc(nxt.name)}${sl ? ' ' + esc(sl.name.toLowerCase()) : ''}</span>` : ''}</div></div>
+      <button class="d6achrow" data-a="achopen"><span class="ic">${D6.star}</span><span style="min-width:0"><span class="t">Achievements<span>${nd} / ${PG.ACH.length}</span></span><span class="bar"><i style="width:${Math.round(100 * nd / PG.ACH.length)}%"></i></span></span><span class="ch">${D6.chev}</span></button>` : '';
+    return `${top}<div class="d6acc"><div class="d6acch"><div class="d6av">${esc(ini6(S.acct.name))}</div><div style="min-width:0"><div class="nm"><span style="${fxStyle(eqItem(eq, 'namefx').id)}">${esc(S.acct.name)}</span>${title ? `<span class="tt">${esc(title)}</span>` : ''}</div>${p ? `<div class="mt"><span class="d6coin">${COIN}<b class="num">${p.coins}</b></span></div>` : ''}</div></div>
+      ${lv}${game}<div class="d6grp"><div class="gh">Account</div>${S.acct.nameSet != null ? li(D6.pen, 'Change coach name', 'Shown on the leaderboard', 'acctname') : ''}${li(D6.out, 'Sign out', '', 'acctlogout')}</div>${priv}
+      <div class="d6grp">${li(D6.trash, 'Delete account and data', 'Removes every saved season, XP and item', 'acctdel', 'dang')}</div>${foot}</div>`;
   }
   function refreshSheet() {
     let el = document.getElementById('sheet');
@@ -1187,7 +1207,7 @@
     try {
       if (how === 'first') {
         const [r, m] = await Promise.all([lbFetch(comp, 0), S.acct ? api('/api/leaderboard?comp=' + comp + '&me=1').catch(() => null) : null]);
-        lb.rows = r.board || []; lb.start = 0; lb.total = r.total; lb.me = m && m.me; lb.loaded = true;
+        lb.rows = r.board || []; lb.start = 0; lb.total = r.total; lb.me = m && m.me; lb.loaded = true; S.lbShow = 10;
       } else if (how === 'more') {
         const r = await lbFetch(comp, lb.start + lb.rows.length);
         const last = lb.rows.length ? lb.rows[lb.rows.length - 1].rank : 0;
@@ -1197,14 +1217,14 @@
         lb.rows = (r.board || []).filter(x => x.rank <= lb.start).concat(lb.rows); lb.start = from; lb.total = r.total;
       } else if (how === 'me' && lb.me) {
         const from = Math.max(0, lb.me.rank - 4), r = await lbFetch(comp, from);
-        lb.rows = r.board || []; lb.start = from; lb.total = r.total; lb.jump = true;
+        lb.rows = r.board || []; lb.start = from; lb.total = r.total; lb.jump = true; S.lbShow = 10;
       }
     } catch (e) { lb.err = true; }
     lb.busy = false;
     if (APP && S.screen === 'menu' && S.comp === comp) { const el = document.getElementById('amstats'); if (el) el.outerHTML = amStats(); }
     if (S.screen === 'ranks' && S.comp === comp) {
       const y = window.scrollY; render();
-      if (lb.jump) { lb.jump = false; const el = document.querySelector('.llist .lrow.me'); if (el) el.scrollIntoView({ block: 'center' }); }
+      if (lb.jump) { lb.jump = false; const el = document.querySelector('.llist .lrow.me, .d6row.me'); if (el) el.scrollIntoView({ block: 'center' }); }
       else if (how === 'more') window.scrollTo(0, y);
     }
   }
@@ -1220,7 +1240,49 @@
     if (S.screen === 'ranks' && myKey() === key) { const y = window.scrollY; render(); window.scrollTo(0, y); }
   }
   const nfmt = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  // ---------- App ranks (v6) ----------
+  const resKind = r => /champ/i.test(r) ? 'ch' : /missed|did not/i.test(r) ? 'miss' : /final/i.test(r) && !/conf|semi|four/i.test(r) ? 'fn' : 'out';
+  const resShort = r => { const t = trRes(r).replace(/^Eliminated:\s*/i, ''); return /champ/i.test(t) ? 'Champion' : t.replace(/Conference/i, 'Conf.').replace(/semifinals?/i, 'semis'); };
+  function resChip6(r) { const k = resKind(r); return k === 'ch' ? `<span class="d6chip ch">${D6.cup}Champion</span>` : `<span class="d6chip ${k === 'fn' ? 'fn' : k === 'miss' ? '' : 'out'}">${esc(resShort(r))}</span>`; }
+  function ranksApp() {
+    const mine = S.rk === 'mine';
+    const segs = `<div class="d6seg">${Object.values(COMPS).map(c => `<button class="${S.comp === c.id ? 'on' : ''}" data-a="comp" data-v="${c.id}">${c.name}</button>`).join('')}</div>
+      <div class="d6seg sub"><button class="${!mine ? 'on' : ''}" data-a="rk" data-v="board">Leaderboard</button><button class="${mine ? 'on' : ''}" data-a="rk" data-v="mine">My seasons</button></div>`;
+    const empty = (t, d, act) => `<div class="d6empty"><div class="ic">${D6.ball}</div><b>${t}</b><p>${d}</p>${act}</div>`;
+    const playBtn = `<button class="d6btn pri" data-a="navtab" data-v="menu">${D6.play}Play a season</button>`;
+    const loginBtn = window.Ads && Ads.native ? `<button class="d6btn g" data-a="nativelogin">${D6.google}Sign in with Google</button>` : `<a class="d6btn g" href="/api/auth/login">${D6.google}Sign in with Google</a>`;
+    let body = '';
+    if (mine) {
+      if (!S.acct) body = empty('Your seasons', 'Sign in with Google to save every season with its record and score.', loginBtn);
+      else {
+        const my = myOf(); if (!my.loaded && !my.busy && !my.err) setTimeout(() => myLoad(false), 0);
+        const st = my.stats, best = S.msort === 'best';
+        const sum = st && st.seasons ? `<div class="d6sum"><div><div class="kl">Seasons</div><div class="kv num">${nfmt(st.seasons)}</div></div><div class="hot"><div class="kl">Titles</div><div class="kv num">${st.titles}</div></div><div><div class="kl">Best</div><div class="kv num">${esc(st.best || '-')}</div></div></div>` : '';
+        const sort = `<div class="d6seg sub"><button class="${best ? '' : 'on'}" data-a="msort" data-v="recent">Recent</button><button class="${best ? 'on' : ''}" data-a="msort" data-v="best">Best</button></div>`;
+        const ic = k => k === 'ch' ? `<span class="ok">${D6.cup}</span>` : k === 'miss' ? `<span class="mi">${D6.dash}</span>` : `<span class="no">${D6.x}</span>`;
+        const row = r => { const k = resKind(r.res); return `<div class="d6srow ${k === 'ch' ? 'ch' : k === 'miss' ? '' : 'out'}"><span class="ic">${ic(k)}</span><div style="min-width:0"><div class="r1">${esc(k === 'ch' ? CF().name + ' Champions' : trRes(r.res).replace(/^Eliminated:\s*/i, 'Out: '))}</div><div class="r2">${r.hard ? 'Hard' : 'Normal'} &middot; ${esc(r.eraLabel || '')}</div></div><div class="rt"><b class="num">${r.w}-${r.l}</b><span class="num">${r.score}</span></div></div>`; };
+        body = !my.loaded ? `<p class="d6none">${my.err ? 'Could not load your seasons. <button class="btn sm" data-a="mymore">Try again</button>' : 'Loading...'}</p>`
+          : !my.rows.length ? empty(`No ${CF().name} seasons yet`, 'Finish a season and it shows up here with your record and score.', playBtn)
+          : sum + sort + `<div class="d6lb">${my.rows.map(row).join('')}</div>` + (my.err ? '<p class="d6none">Could not load more.</p>' : '') + (!my.done ? `<button class="d6more" data-a="mymore" ${my.busy ? 'disabled' : ''}>${my.busy ? 'Loading...' : 'Show more'}</button>` : '');
+      }
+    } else {
+      const lb = lbOf(); if (!lb.loaded && !lb.busy && !lb.err) setTimeout(() => lbLoad('first'), 0);
+      const meRank = lb.me ? lb.me.rank : 0, show = Math.min(lb.rows.length, S.lbShow || 10), rows = lb.rows.slice(0, show), end = lb.start + show;
+      const who = b => `<span style="${fxStyle(b.fx)}">${esc(b.name)}</span>${titleOf(b.title) ? `<span class="tt">${esc(titleOf(b.title))}</span>` : ''}`;
+      const row = b => `<div class="d6row ${b.rank <= 3 ? 'pd' + b.rank : ''} ${b.rank === meRank ? 'me' : ''}"><span class="n num">${b.rank}</span><div style="min-width:0"><div class="nm">${who(b)}</div><div class="sub">${resChip6(b.res)}${b.hard ? `<span class="d6chip hd">${D6.fire}Hard</span>` : ''}</div></div><div class="rt"><b class="num">${b.score}</b><span class="num">${b.w}-${b.l}</span></div></div>`;
+      const me = lb.me ? `<button class="d6me" data-a="lbjump" aria-label="Show my place"><span class="rk num"><small>#</small>${nfmt(meRank)}</span><span><span class="k">Your rank</span><span class="t">Top <b>${Math.max(1, Math.ceil(100 * meRank / Math.max(1, lb.total || 1)))}%</b> of <b>${nfmt(lb.total || 0)}</b> coaches<br>Best season <b>${lb.me.w}-${lb.me.l}</b>${lb.me.hard ? ' &middot; Hard' : ''}</span></span><span class="sc"><b class="num">${lb.me.score}</b><span>Score</span></span></button>` : '';
+      const more = lb.total != null && end < lb.total;
+      body = !lb.loaded ? `<p class="d6none">${lb.err ? 'Could not load the leaderboard. <button class="btn sm" data-a="lbfirst">Try again</button>' : 'Loading...'}</p>`
+        : !lb.rows.length && !lb.start ? empty('No entries yet', 'Finish a season to get on the board.', playBtn)
+        : me + (lb.start > 0 ? `<button class="d6more" data-a="lbprev" ${lb.busy ? 'disabled' : ''}>Show higher ranks</button>` : '') + `<div class="d6lb">${rows.map(row).join('')}</div>`
+          + (lb.err ? '<p class="d6none">Could not load more.</p>' : '')
+          + `<div class="d6pg"><span>Showing <b>${nfmt(lb.start + 1)}-${nfmt(end)}</b> of <b>${nfmt(lb.total || end)}</b></span>${lb.total ? `<span>Page ${Math.ceil(end / 10)} of ${Math.max(1, Math.ceil(lb.total / 10))}</span>` : ''}</div>`
+          + (more ? `<button class="d6more" data-a="lbnext" ${lb.busy ? 'disabled' : ''}>${lb.busy ? 'Loading...' : 'Show next 10'}</button>` : '');
+    }
+    return `<div class="d6">${segs}${body}</div>`;
+  }
   SCREENS.ranks = () => {
+    if (APP) return ranksApp();
     const mine = S.rk === 'mine';
     let list, pin = '';
     if (mine) {
@@ -1475,8 +1537,8 @@
   function appCoach(prep) {
     const tab = S.ctab || 'lineup';
     const body = tab === 'lineup' ? c2Lineup() : tab === 'minutes' ? c2Minutes() : tab === 'tactics' ? c2Tactics() : c2Report(S.user.players, true);
-    const bar = prep ? '<div class="dbar"><div class="dbi"><span class="dbh">Change anything later, even live.</span></div><button class="btn pri" data-a="beginSeason">Start season</button></div>'
-      : '<div class="dbar"><div class="dbi"><span class="dbh">Saved for the next game.</span></div><button class="btn pri amb" data-a="coachBack">Done</button></div>';
+    const bar = '<div class="pbsp"></div>' + (prep ? `<div class="pbar"><div class="h">You can change anything later, even during games.</div><button class="d6btn pri" data-a="beginSeason">${D6.play}Start season</button></div>`
+      : `<div class="pbar"><div class="h">Saved for the next game.</div><button class="d6btn pri" data-a="coachBack">${D6.check}Done</button></div>`);
     return `<div class="c2">${c2Head(prep)}${S.hard && prep ? '<div class="banner">Hard mode: your players are revealed so you can set the rotation.</div>' : ''}${c2Tabs(tab)}<div class="c2b">${body}</div></div>${bar}`;
   }
   function appHub() {
@@ -1810,28 +1872,40 @@
         <div class="tcg">${TST.map(cell).join('')}</div></div>
       <div class="tcf"><span>Replaces ${esc(out.name)}</span>${vis ? `<em class="${dOvr > 0 ? 'up' : dOvr < 0 ? 'dn' : 'eq'}">OVR ${dOvr > 0 ? '+' : ''}${dOvr}</em>` : ''}</div></button>`;
   }
+  // App trade (v6): pick on the court, then a position, then compare three offers with the player you give.
   function appTrade() {
     const st = Core.tradeState(S.SE), P = S.user.players, T = S.tr || (S.tr = { give: null }), vis = !S.hard || S.revealed;
     const n = T.give == null ? 1 : T.pos == null ? 2 : 3;
-    const head = `<div class="trbar"><h2>Trade</h2><button class="btn sm" data-a="tback">Back</button></div>
-      <div class="tsteps">${['Player', 'Position', 'Offer'].map((x, i) => `<span class="${i + 1 === n ? 'on' : i + 1 < n ? 'done' : ''}"><b>${i + 1}</b>${x}</span>`).join('')}</div>
-      <p class="note" style="margin:0 0 12px">Trades left <b>${st.left}</b> &middot; deadline game ${st.lastGame} (played ${st.played}). A trade cannot be undone.</p>`;
+    const head = `<div class="d6ph"><button class="bk" data-a="${n === 1 ? 'tback' : 'tstep'}" data-v="${n - 1}" aria-label="Back">${D6.chev}</button><h1>Trade</h1></div>
+      <div class="stp">${['Player', 'Position', 'Offer'].map((t, i) => `<div class="${i + 1 < n ? 'done' : i + 1 === n ? 'on' : ''}"><i>${i + 1 < n ? D6.check : i + 1}</i>${t}</div>`).join('')}</div>
+      <div class="meta"><span class="d6chip ch">${st.left} trade${st.left === 1 ? '' : 's'} left</span><span class="d6chip">Deadline game ${st.lastGame}</span><span class="d6chip">Played ${st.played}</span></div>`;
+    const ov = p => vis ? `<span class="ovr ${ovrCls(dp(p))}">${dp(p)}</span>` : '<span class="ovr tq">??</span>';
+    const line3 = p => vis ? `${sval(p, 'ppg', 1)} / ${sval(p, 'rpg', 1)} / ${sval(p, 'apg', 1)}` : 'Stats hidden';
     if (n === 1) {
-      const rows = P.map((p, i) => `<button class="tpl" data-a="tgive" data-i="${i}">${crest(p.fromTm, 30)}<span class="stn"><b>${esc(sn(p.name))}</b><small>${p.fromSeason} ${esc(p.fromTm)} &middot; ${esc(p.slot)}${injOf(i) ? ' &middot; out ' + injOf(i) : ''}</small></span><span class="tpst">${vis ? sval(p, 'ppg', 1) + ' / ' + sval(p, 'rpg', 1) + ' / ' + sval(p, 'apg', 1) : ''}<small>PTS / REB / AST</small></span><span class="ovr ${vis ? ovrCls(dp(p)) : 'tq'}">${vis ? dp(p) : '??'}</span></button>`).join('');
-      return `${head}<div class="eyebrow">Who do you give up?</div><div class="tpls">${rows}</div>`;
+      const on = S.plan.starters, bench = P.map((_, i) => i).filter(i => !on.includes(i)), cand = T.cand;
+      const tok = (i, k) => { const p = P[i], b = k == null, xy = b ? null : C2SPOT[E.POS[k]];
+        return `<button class="c2p ${cand === i ? 'out' : cand != null ? 'dim' : ''} ${b ? 'bn' : ''}" ${xy ? `style="left:${xy[0]}%;top:${xy[1]}%"` : ''} data-a="tcand" data-i="${i}" aria-label="${esc(p.name)}"><span class="jw"><span class="g2pos">${esc(p.slot)}</span>${avatar(p.name, p.fromTm, 42, vis ? dp(p) : null, p.pos, p.fromSeason)}</span><span class="nm"><span class="n">${esc(g2Last(p.name))}</span>${vis ? c2Ov(dp(p)) : ''}</span>${injOf(i) ? `<span class="inj">Out ${injOf(i)}</span>` : ''}</button>`; };
+      const c = cand != null && P[cand];
+      return `<div class="trd">${head}<div class="q">Who do you give up?</div><div class="g2lc">${COURT_SVG}${on.map((i, k) => tok(i, k)).join('')}</div><div class="bh">Bench</div><div class="c2bn">${bench.map(i => tok(i, null)).join('')}</div></div>
+        ${c ? `<div class="tpick"><span class="jw">${avatar(c.name, c.fromTm, 46, vis ? dp(c) : null, c.pos, c.fromSeason)}</span><div style="min-width:0"><div class="k">Giving up</div><div class="nm">${esc(c.name)}</div><div class="s">${c.fromSeason} ${esc(c.fromTm)} &middot; ${esc(c.slot)} &middot; <b>${line3(c)}</b></div></div><button class="go" data-a="tgive" data-i="${cand}">Next${D6.chev}</button></div>` : ''}`;
     }
     const out = P[T.give], poss = Core.tradePositions(S.SE, T.give), locks = Core.tradeLocks(S.SE, T.give);
     if (T.pos != null && !poss.includes(T.pos)) T.pos = null;
-    const chosen = `<div class="tch2"><span class="lb">Giving up</span>${crest(out.fromTm, 30)}<span class="stn"><b>${esc(sn(out.name))}</b><small>${out.fromSeason} ${esc(out.fromTm)} &middot; ${esc(out.slot)}</small></span><span class="ovr ${vis ? ovrCls(dp(out)) : 'tq'}">${vis ? dp(out) : '??'}</span><button class="btn sm" data-a="tstep" data-v="1">Change</button></div>`;
+    const gv = right => `<div class="tgv"><span class="jw">${avatar(out.name, out.fromTm, 52, vis ? dp(out) : null, out.pos, out.fromSeason)}</span><div style="min-width:0"><div class="k">Giving up</div><div class="nm">${esc(sn(out.name))}${ov(out)}</div><div class="s">${out.fromSeason} ${esc(out.fromTm)} &middot; ${esc(out.slot)} &middot; ${line3(out)}</div></div>${right}</div>`;
     if (n === 2) {
-      return `${head}${chosen}<div class="eyebrow" style="margin-top:16px">Which position do you want back?</div>
-        <div class="tposg">${['PG', 'SG', 'SF', 'PF', 'C'].map(x => `<button class="tpo" data-a="tpos" data-p="${x}" ${poss.includes(x) ? '' : 'disabled'}>${x}</button>`).join('')}</div>
-        <p class="note" style="margin-top:12px">${locks.length ? esc(out.name) + ' is your only natural ' + locks.join('/') + ', so he can only be swapped for another natural ' + locks.join('/') + '.' : 'Any position is allowed. Your roster keeps a natural player at every position it has now.'} Greyed out: nobody suitable is available.</p>`;
+      return `<div class="trd">${head}${gv('<button class="ch" data-a="tstep" data-v="1">Change</button>')}<div class="q">Which position do you want back?</div>
+        <div class="tpos">${['PG', 'SG', 'SF', 'PF', 'C'].map(x => `<button class="${poss.includes(x) ? '' : 'no'}" data-a="tpos" data-p="${x}" ${poss.includes(x) ? '' : 'disabled'}><b>${x}</b></button>`).join('')}</div>
+        <p class="tfoot"><b>*</b> ${locks.length ? esc(sn(out.name)) + ' is your only natural ' + locks.join('/') + ', so he can only be swapped for another natural ' + locks.join('/') + '.' : 'Your roster must keep at least one natural player at every position.'}</p></div>`;
     }
-    const offs = Core.tradeOffers(S.SE, T.give, T.pos);
-    return `${head}${chosen}<div class="tch2 pos"><span class="lb">Position</span><b class="tpb">${T.pos}</b><button class="btn sm" data-a="tstep" data-v="2">Change</button></div>
-      <div class="eyebrow" style="margin-top:16px">Pick one of three offers</div>
-      ${offs.length ? `<p class="note" style="margin:0 0 10px">The small numbers compare with ${esc(out.name.split(' ').slice(-1)[0])}: green is better, red is worse.</p><div class="tcards">${offs.map((p, i) => tradeCard(p, i, out)).join('')}</div>` : `<p class="note">Nobody on the market is close enough to ${esc(out.name)}. Change the position or the player.</p>`}`;
+    const offs = Core.tradeOffers(S.SE, T.give, T.pos), sel = Math.min(offs.length - 1, Math.max(0, T.sel || 0)), SL = TST.slice(0, 6);
+    const cells = (p, base) => `<div class="tst">${SL.map(([l, k, m]) => { const a = (p[k] || 0) * m, b = (out[k] || 0) * m, d = a - b, c = Math.abs(d) < 0.05 ? 'eq' : d > 0 ? 'up' : 'dn';
+      return `<div class="${base ? '' : c}"><div class="l">${l}</div><div class="v num">${vis ? sval(p, k, m) : '?'}</div>${base || !vis ? '' : `<div class="d">${c === 'eq' ? '=' : (d > 0 ? '+' : '') + d.toFixed(1)}</div>`}</div>`; }).join('')}</div>`;
+    const card = (p, i) => { const dv = dp(p) - dp(out);
+      return `<button class="toc ${i === sel ? 'on' : ''}" style="--h:${hueOf(p.fromTm)};${clubStyle(p.fromTm)}" data-a="tsel" data-i="${i}">${i === sel ? `<span class="ck">${D6.check}</span>` : ''}<div class="top"><span class="jw">${avatar(p.name, p.fromTm, 46, vis ? dp(p) : null, p.pos, p.fromSeason)}</span><div style="min-width:0"><div class="nm">${esc(p.name)}</div><div class="s">${crest(p.fromTm, 16)}${p.fromSeason} ${esc(p.fromTm)} &middot; ${esc((p.pos || []).join ? p.pos.join('/') : p.pos || T.pos)}</div>${vis ? `<div class="tags">${traitBadge(p)}</div>` : ''}</div><div class="r">${ov(p)}${vis ? `<span class="dv ${dv > 0 ? 'up' : dv < 0 ? 'dn' : ''}">${dv === 0 ? 'Same OVR' : (dv > 0 ? '+' : '') + dv + ' OVR'}</span>` : ''}</div></div>${cells(p)}</button>`; };
+    const pk = offs[sel];
+    return `<div class="trd">${head}${gv(`<button class="ch" data-a="tstep" data-v="2">${esc(T.pos)}</button>`)}<div class="q">Pick one of three offers</div>
+      ${offs.length ? `<div class="tcmp"><div class="tbase"><span class="jw">${avatar(out.name, out.fromTm, 30, vis ? dp(out) : null, out.pos, out.fromSeason)}</span><div style="min-width:0"><div class="k">Compared with ${esc(sn(out.name))}${vis ? ' &middot; ' + dp(out) : ''}</div>${cells(out, true)}</div></div>${offs.map(card).join('')}</div>` : `<p class="tfoot">Nobody on the market is close enough to ${esc(out.name)}. Change the position or the player.</p>`}</div>
+      ${pk ? `<div class="tpick gold"><div style="min-width:0"><div class="k">Your pick</div><div class="nm">${esc(pk.name)}</div><div class="s">${pk.fromSeason} ${esc(pk.fromTm)}${vis ? ' &middot; OVR ' + dp(pk) : ''}</div></div><button class="go" data-a="toffer" data-i="${sel}">Choose${D6.chev}</button></div>` : ''}`;
   }
   SCREENS.trade = () => {
     if (APP) return appTrade();
@@ -1908,7 +1982,8 @@
   // Android app: leaving a run in progress (logo tap or the system Back button) asks first, so a stray tap cannot lose a draft or a season.
   function askLeave() {
     if (document.querySelector('.modal')) return;
-    document.body.insertAdjacentHTML('beforeend', '<div class="modal"><div class="box"><h2>Leave this run?</h2><p>You can pick it up again from Play, even after closing the app. Starting a new draft replaces it.</p><div class="ctrl"><button class="btn pri" data-a="closemodal">Stay</button><button class="btn" data-a="leaverun">Leave</button></div></div></div>');
+    document.body.insertAdjacentHTML('beforeend', APP ? dlg6({ ic: D6.door, title: 'Leave this run?', body: 'Your run is saved. Pick it up again from Play, even after closing the app.', extra: runCard6(), acts: btn6('pri', 'closemodal', 'Keep playing') + btn6('ghost', 'leaverun', 'Leave for now') })
+      : '<div class="modal"><div class="box"><h2>Leave this run?</h2><p>You can pick it up again from Play, even after closing the app. Starting a new draft replaces it.</p><div class="ctrl"><button class="btn pri" data-a="closemodal">Stay</button><button class="btn" data-a="leaverun">Leave</button></div></div></div>');
   }
   // One place decides what Back does. It returns false only when there is nothing left to close (the main menu), and then the native listener exits the app.
   function handleBack() {
@@ -1916,6 +1991,7 @@
     if (document.getElementById('xpov')) { ACTIONS.xpclose(); return true; }     // season rewards overlay: Back closes it like Continue
     if (S.sheet) { S.sheet = null; refreshSheet(); renderTabs(); return true; }
     if (S.screen === 'game') { locked(); return true; }
+    if (S.screen === 'ach') { ACTIONS.achback(); return true; }
     // Trade: Back goes to the list of players first (a chosen player or position is dropped), then back to the season.
     if (S.screen === 'trade') { if (S.tr && S.tr.give != null) ACTIONS.tstep({ v: '1' }); else ACTIONS.tback(); return true; }
     if (['draft', 'prep', 'coach', 'hub', 'po'].includes(S.screen)) { askLeave(); return true; }
@@ -2257,8 +2333,47 @@
       return `<div class="panel" style="margin-top:16px"><div class="eyebrow">${esc(sl.name)}<span class="eh">${esc(sl.hint)}</span></div><div class="shop">${body}</div></div>`;
     }).join('');
   }
+  // ---------- App shop (v6): coins, Shop | My items, one swipe row per kind ----------
+  const ini6 = n => String(n || '?').replace(/[^\p{L}\p{N} ]/gu, ' ').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+  function shopCard6(it, mode, p, on) {
+    const lock = mode === 'shop' && it.lv && p && p.level < it.lv;
+    let b = '';
+    if (mode === 'shop') b = lock ? `<button class="b lock" disabled>${D6.lock}Level ${it.lv}</button>` : `<button class="b ${p && p.coins >= it.price ? 'buy' : 'poor'}" data-a="shopbuy" data-i="${it.id}">${COIN}${it.price}</button>`;
+    else if (mode === 'mine') b = on ? `<button class="b on" disabled>${D6.check}Equipped</button>` : `<button class="b eq" data-a="shopequip" data-i="${it.id}">Equip</button>`;
+    return `<div class="d6it ${on ? 'sel' : ''} ${lock ? 'dim' : ''}"><div class="pv">${itemPreview(it)}${on ? `<span class="badge">${D6.check}</span>` : ''}</div><div class="n">${esc(it.name)}</div>${mode !== 'pv' ? `<div class="d">${esc(it.desc)}</div>` : ''}${b}</div>`;
+  }
+  function shopApp(p, eq) {
+    const mine = S.ptab === 'mine', nOwned = PG.ITEMS.filter(i => owns(p, i)).length;
+    const tabs = `<div class="d6seg sub"><button class="${mine ? '' : 'on'}" data-a="ptab" data-v="shop">Shop</button><button class="${mine ? 'on' : ''}" data-a="ptab" data-v="mine">My items <small>${nOwned}</small></button></div>`;
+    const secs = PG.SLOTS.map(sl => {
+      const cur = eqItem(eq, sl.id).id, all = PG.ITEMS.filter(i => i.slot === sl.id && (owns(p, i) || (i.price != null && !i.retired)));
+      const items = all.filter(i => mine ? owns(p, i) : !owns(p, i) && i.price != null && !i.retired).sort(byPrice);
+      if (mine) items.sort((a, b) => (b.id === cur) - (a.id === cur));
+      const cnt = mine ? `${items.length} owned` : `${all.filter(i => owns(p, i)).length} of ${all.length} owned`;
+      const body = items.length ? `<div class="d6car">${items.map(it => shopCard6(it, mine ? 'mine' : 'shop', p, mine && it.id === cur)).join('')}</div>` : `<p class="d6none">${mine ? 'Nothing here yet.' : 'You own everything here.'}</p>`;
+      return `<div class="d6card"><div class="d6h">${esc(sl.name)}<span class="r">${cnt}</span></div><div class="d6sh">${esc(sl.hint)}</div>${body}</div>`;
+    }).join('');
+    return `<div class="d6"><div class="d6bal"><div><div class="k">Your coins</div><div class="v num">${COIN}${p.coins}</div></div></div>${tabs}${secs}</div>`;
+  }
+  // App: achievements on their own page (opened from Account), difficulty in its own color.
+  SCREENS.ach = () => {
+    const p = S.prog, owned = new Set((p && p.owned) || []), done = a => owned.has(PG.achItem(a.id)), st = p && p.ach;
+    const tiers = [1, 2, 3, 4]; if (!S.atier) S.atier = tiers.find(k => PG.ACH.some(a => a.tier === k && !done(a))) || 1;
+    const k = S.atier, list = PG.ACH.filter(a => a.tier === k).sort((a, b) => (done(a) - done(b)) || a.coins - b.coins), nd = PG.ACH.filter(done).length;
+    const tb = tiers.map(t => { const all = PG.ACH.filter(a => a.tier === t), d = all.filter(done).length;
+      return `<button class="t${t} ${t === k ? 'on' : ''}" data-a="atier" data-v="${t}"><b>${PG.TIERS[t]}</b><span class="st">${D6.star.repeat(t)}</span><span>${d} / ${all.length}</span><i><em style="width:${all.length ? Math.round(100 * d / all.length) : 0}%"></em></i></button>`; }).join('');
+    const row = a => { const ok = done(a), pr = st ? a.prog(st) : null, t = a.title ? PG.byId[a.title].text : '', pct = pr ? Math.min(100, Math.round(100 * pr.cur / pr.max)) : 0;
+      return `<div class="d6a ${ok ? 'done' : ''}"><span class="ic">${ok ? D6.check : D6.star}</span><div style="min-width:0"><div class="t">${esc(a.name)}</div><div class="ds">${esc(a.desc)}</div>${!ok && pr ? `<div class="pg"><span class="bar"><i style="width:${pct}%"></i></span><span>${pr.pct ? pr.cur + '%' : pr.cur + ' / ' + pr.max}</span></div>` : ''}</div><div class="rw">${ok ? '<span class="c">Done</span>' : `<span class="c">${COIN}+${a.coins}</span>`}${t ? `<span class="tchip">${D6.tag}${esc(t)}</span>` : ''}</div></div>`; };
+    return `<div class="d6"><div class="d6ph"><button class="bk" data-a="achback" aria-label="Back">${D6.chev}</button><h1>Achievements</h1></div>
+      <div class="d6card"><div class="d6ap"><div class="big num">${nd}<small>/${PG.ACH.length}</small></div><div><div class="l">Achievements unlocked</div><div class="d6bar"><i style="width:${Math.round(100 * nd / PG.ACH.length)}%"></i></div></div></div></div>
+      <div class="d6tiers">${tb}</div><div class="d6ach">${list.map(row).join('')}</div>${p ? '' : '<p class="d6none">Sign in with Google to unlock achievements.</p>'}</div>`;
+  };
   SCREENS.profile = () => {
-    const p = S.prog; if (!S.acct || !p) {
+    const p = S.prog;
+    if (APP && S.acct && p) return shopApp(p, p.equipped || {});
+    if (APP) { const login = window.Ads && Ads.native ? `<button class="d6btn g" data-a="nativelogin">${D6.google}Sign in with Google</button>` : `<a class="d6btn g" href="/api/auth/login">${D6.google}Sign in with Google</a>`;
+      return `<div class="d6"><div class="d6empty"><div class="ic">${D6.coins}</div><b>The shop</b><p>Courts, card frames, titles and name styles. Sign in with Google to earn coins and spend them here.</p>${login}</div></div>`; }
+    if (!S.acct || !p) {
       const gate = '<div class="panel' + (APP ? ' shopgate' : '') + '"><p class="note">Sign in with Google to earn XP, achievements and cosmetics.</p>' + (APP ? (window.Ads && Ads.native ? '<button class="btn pri" data-a="nativelogin">Sign in with Google</button>' : '<a class="btn pri" href="/api/auth/login">Sign in with Google</a>') : '<button class="btn" data-a="profback">Back</button>') + '</div>';
       return (APP ? '<div class="phead"><h2>Shop</h2></div>' : '') + profTabs(null) + gate + (S.ptab === 'ach' ? achList(null) : '');
     }
@@ -3443,6 +3558,38 @@
       <div class="eyebrow" style="margin:16px 0 8px">Shot chart</div>${shotChart(G)}
       <div class="ctrl"><button class="btn pri" data-a="finish">Continue</button></div></div></div>`);
   }
+  // ---------- App dialogs (v6): icon, title, short text, full-width buttons ----------
+  const sv6 = (d, f) => `<svg viewBox="0 0 24 24" aria-hidden="true" ${f ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"'}>${d}</svg>`;
+  const D6 = {
+    door: sv6('<path d="M14 3h5v18h-5M14 12H4M8 8l-4 4 4 4"/>'), redo: sv6('<path d="M4 12a8 8 0 1 1 2.3 5.6M4 20v-5h5"/>'),
+    trash: sv6('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>'), out: sv6('<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/>'),
+    dl: sv6('<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>'), wifi: sv6('<path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M12 20h.01"/>'),
+    wave: sv6('<path d="M7 11V5.5a1.5 1.5 0 0 1 3 0V10M10 9.5V4a1.5 1.5 0 0 1 3 0v6M13 9.5V5a1.5 1.5 0 0 1 3 0v6M16 10V7.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7 7 7 0 0 1-6-3.4L3.8 13.6a1.5 1.5 0 0 1 2.5-1.6L7 13"/>'),
+    coins: sv6('<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/>'),
+    info: sv6('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>'), swap: sv6('<path d="M4 8h13l-3-3M20 16H7l3 3"/>'), arrow: sv6('<path d="M5 12h14M13 6l6 6-6 6"/>'),
+    play: sv6('<path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/>', 1), x: sv6('<path d="M7 7l10 10M17 7 7 17"/>'),
+    check: sv6('<path d="M5 12.5l4.5 4.5L19 7.5"/>'), lock: sv6('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'), tag: sv6('<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/>'),
+    book: sv6('<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7"/>'), bulb: sv6('<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>'),
+    shield: sv6('<path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5z"/>'), ad: sv6('<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 15l2.5-6 2.5 6M7.8 13.2h3.4M14.5 9v6h1.5a3 3 0 0 0 0-6z"/>'), pen: sv6('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/>'),
+    cal: sv6('<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'), whistle: sv6('<path d="M4 12a5 5 0 0 0 9.9 1H21V9h-9.5A5 5 0 0 0 4 12z"/><path d="M14 9V6"/>'), bolt: sv6('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>'),
+    medkit: sv6('<rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M9 7V4h6v3M12 10v7M8.5 13.5h7"/>'), bracket: sv6('<path d="M3 5h5v6H3M3 19h5v-6M8 8h4v8H8M12 12h4M16 12h5"/>'), save: sv6('<path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/>'),
+    spin: sv6('<path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/>'), cup: sv6('<path d="M7 3h10v2h3v3a4 4 0 0 1-4 4h-.3A5 5 0 0 1 13 14.9V17h3v3H8v-3h3v-2.1A5 5 0 0 1 8.3 12H8a4 4 0 0 1-4-4V5h3zM6 7v1a2 2 0 0 0 1.4 1.9A6 6 0 0 1 7 8V7zm11 0v1c0 .7-.1 1.3-.4 1.9A2 2 0 0 0 18 8V7z"/>', 1),
+    dash: sv6('<path d="M7 12h10"/>'), fire: sv6('<path d="M12 2s5 4.5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 1-3.5S9 11 11 11c0-4 1-9 1-9z"/>', 1), ball: sv6('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3v18M6 5.5c3 3 3 10 0 13M18 5.5c-3 3-3 10 0 13"/>'),
+    google: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.5 12.3c0-.8-.1-1.5-.2-2.2H12v4.2h5.9a5 5 0 0 1-2.2 3.3v2.7h3.6c2-1.9 3.2-4.7 3.2-8z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.7l-3.6-2.7c-1 .7-2.2 1.1-3.7 1.1-2.9 0-5.3-1.9-6.2-4.5H2.1v2.8A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.8 14.2a6.6 6.6 0 0 1 0-4.3V7.1H2.1a11 11 0 0 0 0 9.9z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3 .6 4.2 1.6l3.1-3.1A11 11 0 0 0 2.1 7.1l3.7 2.8C6.7 7.3 9.1 5.4 12 5.4z"/></svg>', chev: sv6('<path d="M9 6l6 6-6 6"/>'), star: sv6('<path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z"/>', 1)
+  };
+  function dlg6(o) {
+    return `<div class="modal d6mod"><div class="d6box ${o.cls || ''}" role="dialog" aria-label="${esc(o.title.replace(/<[^>]+>/g, ''))}">${o.ic ? `<div class="ic ${o.tone || ''}">${o.ic}</div>` : ''}<h2>${o.title}</h2>${o.body ? `<p>${o.body}</p>` : ''}${o.extra || ''}<div class="acts">${o.acts}</div></div></div>`;
+  }
+  const btn6 = (cls, a, label, extra) => `<button class="d6btn ${cls}" data-a="${a}" ${extra || ''}>${label}</button>`;
+  // The run a dialog is about (same facts as the Continue card on the home screen).
+  function runCard6() {
+    if (!resumable()) return '';
+    const live = S.run && S.resume, st = S.stored || {}, rcomp = live ? S.runCfg && S.runCfg.comp : st.comp, stage = resumeStage();
+    const nm = live ? S.teamName : st.name || S.teamName || 'My Team', from = live ? S.runCfg && S.runCfg.from : st.from, to = live ? S.runCfg && S.runCfg.to : st.to;
+    const lg = COMPS[rcomp] ? COMPS[rcomp].name : '', L = live && S.L, r = L && L.rec && L.rec[0];
+    const what = stage === 'draft' ? `Draft &middot; ${live && S.D ? S.D.picks.length : (st.d && st.d.round) || 0}/10 picked` : L && L.phase === 'playoffs' ? 'Playoffs' : r ? `Game ${r.w + r.l} of ${L.R.games}` : 'Season in progress';
+    return `<div class="run">${teamMono(nm, 40)}<span><b>${esc(nm)}</b><span>${lg}${from ? ' &middot; ' + from + '&ndash;' + to : ''} &middot; ${what}</span></span>${r && stage !== 'draft' ? `<span class="rec num">${r.w}-${r.l}</span>` : ''}</div>`;
+  }
   const closeModal = () => {
     document.querySelectorAll('.modal').forEach(m => {
       // The series card at the end of a season holds back the XP and coin reveal. Closing it any other way (Android Back) must release it too.
@@ -3629,6 +3776,12 @@
     shopbuy(d) {
       const it = PG.byId[d.i], p = S.prog; if (!it || !p || it.price == null) return;
       closeModal();
+      if (APP) {
+        const slot = (PG.SLOTS || []).find(x => x.id === it.slot), what = slot ? slot.name + (slot.hint ? ' &middot; ' + esc(slot.hint) : '') : '';
+        if (p.coins < it.price) { document.body.insertAdjacentHTML('beforeend', dlg6({ ic: D6.coins, tone: 'o', title: 'Not enough coins', body: `${esc(it.name)} costs <b>${it.price}</b>. You have <b>${p.coins}</b>, so you need <b>${it.price - p.coins}</b> more.`, extra: '<p class="sm">Every finished season pays coins. Hard mode, titles and achievements pay more.</p>', acts: btn6('pri', 'poorplay', D6.play + 'Play a season') + btn6('ghost', 'closemodal', 'Close') })); return; }
+        document.body.insertAdjacentHTML('beforeend', dlg6({ title: `Buy ${esc(it.name)}?`, body: what, extra: `<div class="buypv">${shopCard6(it, 'pv')}</div><div class="ledger"><div><span>Your coins</span><b class="num">${COIN}${p.coins}</b></div><div class="neg"><span>Price</span><b class="num">&minus;${it.price}</b></div><div><span>Left after</span><b class="num">${COIN}${p.coins - it.price}</b></div></div>`, acts: btn6('pri', 'shopbuyok', 'Buy and equip', `data-i="${it.id}"`) + btn6('ghost', 'closemodal', 'Cancel') }));
+        return;
+      }
       document.body.insertAdjacentHTML('beforeend', `<div class="modal"><div class="box buyc"><h2>Buy ${esc(it.name)}?</h2>
         <div class="buyprev">${itemPreview(it)}</div><p class="note">${esc(it.desc)}</p>
         <div class="buyline"><span>Price</span><b>${COIN}${it.price}</b></div><div class="buyline"><span>Coins after</span><b>${COIN}${p.coins - it.price}</b></div>
@@ -3654,7 +3807,8 @@
       } catch (e) {
         // The header hint is hidden on phones, so say it in a dialog, with the reason when the plugin gives one.
         const why = String((e && (e.message || e.errorMessage || e.code)) || e || '').slice(0, 300);
-        document.body.insertAdjacentHTML('beforeend', `<div class="modal"><div class="box"><h2>Sign-in failed</h2><p class="note">Google sign-in did not complete. Try again in a moment.</p>${why ? '<p class="note">' + esc(why) + '</p>' : ''}<div class="ctrl"><button class="btn pri" data-a="closemodal">Close</button></div></div></div>`);
+        document.body.insertAdjacentHTML('beforeend', APP ? dlg6({ ic: D6.wifi, tone: 'r', title: 'Sign-in failed', body: 'Google sign-in did not complete. Check your connection and try again.', extra: why ? `<p class="why">${esc(why)}</p>` : '', acts: btn6('pri', 'nativelogin', 'Try again') + btn6('ghost', 'closemodal', 'Play as guest') })
+          : `<div class="modal"><div class="box"><h2>Sign-in failed</h2><p class="note">Google sign-in did not complete. Try again in a moment.</p>${why ? '<p class="note">' + esc(why) + '</p>' : ''}<div class="ctrl"><button class="btn pri" data-a="closemodal">Close</button></div></div></div>`);
       }
     },
     ctab(d) { S.ctab = d.v; render(); window.scrollTo(0, 0); },
@@ -3682,16 +3836,36 @@
     sheetclose() { S.sheet = null; refreshSheet(); },
     noop() { },
     acctrules() { S.sheet = null; refreshSheet(); ACTIONS.rules(); },
-    acctlogout() { S.sheet = null; refreshSheet(); ACTIONS.logout(); },
+    acctlogout() { S.sheet = null; refreshSheet(); if (APP) ACTIONS.asklogout(); else ACTIONS.logout(); },
+    acctname() { S.sheet = null; refreshSheet(); ACTIONS.namechange(); },
+    achopen() { S.sheet = null; refreshSheet(); if (S.screen !== 'ach') S.achBack = S.screen; go('ach'); window.scrollTo(0, 0); },
+    achback() { go(S.achBack && S.achBack !== 'ach' ? S.achBack : 'menu'); },
     acctdel() { S.sheet = null; refreshSheet(); ACTIONS.delacct(); },
     rk(d) { S.rk = d.v; render(); window.scrollTo(0, 0); },
     lbfirst() { lbOf().err = false; lbLoad('first'); },
     lbmore() { lbLoad('more'); },
+    // App: ten at a time; fetch the next page from the server only when the loaded rows run out.
+    async lbnext() { const lb = lbOf(), show = S.lbShow || 10; if (lb.rows.length < show + 10 && lb.total != null && lb.start + lb.rows.length < lb.total) { S.lbShow = show + 10; await lbLoad('more'); } else { S.lbShow = show + 10; const y = window.scrollY; render(); window.scrollTo(0, y); } },
     lbprev() { lbLoad('prev'); },
     lbjump() { lbLoad('me'); },
     mymore() { const my = myOf(); my.err = false; myLoad(my.loaded); },
     msort(d) { S.msort = d.v === 'best' ? 'best' : 'recent'; render(); },
     rules() {
+      if (APP) {
+        const R = [[D6.spin, 'Draft', `Ten times, spin a random team and season from your chosen era and take one player from that roster. Every position (PG, SG, SF, PF, C) needs exactly two players. Versatile players can fill more than one position. You get 1 free re-spin${AD_BONUS ? ', and up to 2 more by watching an ad' : ''}. Hard mode hides stats and overalls, with one Scout to reveal a full roll.`],
+          [D6.cal, 'Season', `${RL().games} games against ${RL().teams - 1} strong historical rosters from the same era${S.comp === 'el' ? ' (EuroLeague rules: 40-minute games, five fouls to foul out, one table of 20 clubs)' : ''}. You coach games possession by possession. Play pauses at the end of each quarter and when the opponent goes on a run or your player picks up a fifth foul.`],
+          [D6.whistle, 'Coaching', 'Starting five, target minutes, tempo, offense and defense. During a game you can change things at quarter breaks and during timeouts: substitutions, tactics, feeding the ball to a player, doubling a star. Timeouts also restore energy and stop runs. Players tire and foul out.'],
+          [D6.bolt, 'Moments', "When you coach a game step by step, play pauses a few times: a matchup duel in each half, and a coach's call in a close finish, in overtime, after a long scoring drought or when the opponent goes on a big run. A player on a hot streak or in early foul trouble also gets a decision. The right read is worth about a point a moment, a guess is worth nothing, and skipping costs nothing. Quick sims have no moments."],
+          [D6.medkit, 'Injuries', 'Now and then one of your players is hurt for one to three games, never more than one at a time. He sits out in quick sims and coached games alike, and the rotation covers for him.'],
+          [D6.swap, 'Trades', `Until game 55 you can make one trade from the hub${AD_BONUS ? ' (one more by watching an ad)' : ''}: choose a player to give up and pick one of three offers of similar quality from your era. The new player takes the old one's minutes and spot. A trade cannot be undone.`],
+          [D6.bracket, 'Playoffs', S.comp === 'el' ? 'The top eight of the table play best-of-five quarterfinals, then the Final Four: two single-game semifinals and the final on neutral ground.' : 'Top eight in each conference, best-of-seven series up to the Finals.'],
+          [D6.coins, 'Progress', 'Each finished season earns XP and coins. Levels give more coins, and coins buy cosmetics in the shop (court, card frame, title, name color). Cosmetics only change how the game looks.'],
+          [D6.save, 'Saving', 'Results, achievements, XP and coins are saved only when you are signed in with Google. Guests play normally, but nothing is saved. We store your first name and last initial, your Google account ID, your finished seasons and your progress, nothing else.']];
+        document.body.insertAdjacentHTML('beforeend', `<div class="modal d6mod bottom"><div class="d6sheet" role="dialog" aria-label="Rules"><div class="grab"></div><div class="hd"><h2>Rules</h2><button class="x" data-a="closemodal" aria-label="Close">${D6.x}</button></div>
+          <div class="bd">${R.map(r => `<div class="d6rule"><span class="ic">${r[0]}</span><div><b>${r[1]}</b><p>${r[2]}</p></div></div>`).join('')}<p class="d6foot">Perfect Season is an independent fan game. It is not affiliated with, endorsed by or sponsored by the NBA, Euroleague Basketball, or any league, team or player.</p></div>
+          <div class="ft"><button class="d6btn ghost" data-a="privacy">${D6.shield}Privacy</button><button class="d6btn pri" data-a="closemodal">Got it</button></div></div></div>`);
+        return;
+      }
       document.body.insertAdjacentHTML('beforeend', `<div class="modal"><div class="box"><h2>Rules</h2>
       <p><b>Draft.</b> Ten times, spin a random team and season from your chosen era and take one player from that roster. Every position (PG, SG, SF, PF, C) needs exactly two players. Versatile players can fill more than one position. You get 1 free re-spin${AD_BONUS ? ', and up to 2 more by watching an ad' : ''}. Hard mode hides stats and overalls, with one Scout to reveal a full roll.</p>
       <p><b>Season.</b> ${RL().games} games against ${RL().teams - 1} strong historical rosters from the same era${S.comp === 'el' ? ' (EuroLeague rules: 40-minute games, five fouls to foul out, one table of 20 clubs)' : ''}. You coach games possession by possession. Play pauses at the end of each quarter and when the opponent goes on a run or your player picks up a fifth foul.</p>
@@ -3700,7 +3874,7 @@
       <p><b>Injuries.</b> Now and then one of your players is hurt for one to three games, never more than one at a time. He sits out in quick sims and coached games alike, and the rotation covers for him.</p>
       <p><b>Trades.</b> Until game 55 you can make one trade from the hub${AD_BONUS ? ' (one more by watching an ad)' : ''}: choose a player to give up and pick one of three offers of similar quality from your era. The new player takes the old one's minutes and spot. A trade cannot be undone.</p>
       <p><b>Playoffs.</b> ${S.comp === 'el' ? 'The top eight of the table play best-of-five quarterfinals, then the Final Four: two single-game semifinals and the final on neutral ground.' : 'Top eight in each conference, best-of-seven series up to the Finals.'}</p>
-      <p><b>Progress.</b> Each finished season earns XP and coins. Levels give more coins, and coins buy cosmetics in the shop (court, card frame, title, name color). Cosmetics only change how the game looks. Two optional ads can give one extra re-spin in the draft and one extra trade in a season.</p>
+      <p><b>Progress.</b> Each finished season earns XP and coins. Levels give more coins, and coins buy cosmetics in the shop (court, card frame, title, name color). Cosmetics only change how the game looks.${AD_BONUS ? ' Two optional ads can give one extra re-spin in the draft and one extra trade in a season.' : ''}</p>
       <p><b>Saving.</b> Results, achievements, XP and coins are saved only when you are signed in with Google. Guests play normally, but nothing is saved. We store your first name and last initial, your Google account ID, your finished seasons and your progress, nothing else.</p>
       <p class="rulesnote">Perfect Season is an independent fan game. It is not affiliated with, endorsed by or sponsored by the NBA, Euroleague Basketball, or any league, team or player.</p>
       <div class="rulesacts">${APP ? '<button class="btn sm" data-a="tipsreset">Show tips again</button>' : ''}${window.Ads && Ads.privacyNeeded && Ads.privacyNeeded() ? '<button class="btn sm" data-a="adprivacy">Ad privacy choices</button>' : ''}<button class="btn sm" data-a="delacct">Delete my account and data</button>${APP?'<button class="plink" data-a="privacy">Privacy policy</button>':'<a href="/privacy" target="_blank" rel="noopener">Privacy policy</a>'}</div>
@@ -3748,7 +3922,8 @@
       if (!S.run && !S.stored) readStored();
       if (S.stored && S.stored.done) { S.starting = true; startBusy(true); try { await flushDone(); } finally { S.starting = false; startBusy(false); } if (S.screen !== 'menu') return; }
       if (resumable() && !(d && d.force)) {
-        if (!document.querySelector('.modal')) document.body.insertAdjacentHTML('beforeend', '<div class="modal"><div class="box"><h2>Start a new draft?</h2><p>Your unfinished run will be replaced and cannot be resumed.</p><div class="ctrl"><button class="btn pri" data-a="closemodal">Keep it</button><button class="btn" data-a="start" data-force="1">Start new</button></div></div></div>');
+        if (!document.querySelector('.modal')) document.body.insertAdjacentHTML('beforeend', APP ? dlg6({ ic: D6.redo, tone: 'o', title: 'Start a new draft?', body: 'Your unfinished run will be <b>replaced</b> and cannot be resumed.', extra: runCard6(), acts: btn6('pri', 'closemodal', 'Keep my run') + btn6('ghost', 'start', 'Start new draft', 'data-force="1"') })
+          : '<div class="modal"><div class="box"><h2>Start a new draft?</h2><p>Your unfinished run will be replaced and cannot be resumed.</p><div class="ctrl"><button class="btn pri" data-a="closemodal">Keep it</button><button class="btn" data-a="start" data-force="1">Start new</button></div></div></div>');
         return;
       }
       closeModal(); clearRun(); S.restoreMsg = null; newDraft(); S.D.refs = [];
@@ -3854,10 +4029,17 @@
         S.run = 'prep'; go('prep'); T('draft_done', { comp: S.comp });
       } else render();
     },
-    async logout() { devKey(null); try { await api('/api/auth/logout', { method: 'POST', body: '{}' }); } catch (e) { } if ((S.D && S.D.id && S.run) || (S.stored && S.stored.d.id)) { clearRun(); S.D = null; } S.acct = null; S.prog = null; S.runs = []; applyCosmetics(); renderAcct(); render(); },
-    async delacct() {
+    async logout() { closeModal(); devKey(null); try { await api('/api/auth/logout', { method: 'POST', body: '{}' }); } catch (e) { } if ((S.D && S.D.id && S.run) || (S.stored && S.stored.d.id)) { clearRun(); S.D = null; } S.acct = null; S.prog = null; S.runs = []; applyCosmetics(); renderAcct(); render(); },
+    poorplay() { closeModal(); go('menu'); },
+    asklogout() { closeModal(); document.body.insertAdjacentHTML('beforeend', dlg6({ ic: D6.out, tone: 'b', title: 'Sign out?', body: 'Your seasons stay saved on your account. Sign in again any time to pick up where you left off.', acts: btn6('pri', 'logout', 'Sign out') + btn6('ghost', 'closemodal', 'Cancel') })); },
+    // App: two steps before anything is deleted.
+    delacct1() { if (!S.acct) return; closeModal(); document.body.insertAdjacentHTML('beforeend', dlg6({ ic: D6.trash, tone: 'r', title: 'Delete your account?', body: 'This removes your coach name, <b>every saved season</b>, your XP, coins, items and achievements.', extra: `<div class="note r">${D6.info}This cannot be undone.</div>`, acts: btn6('dang', 'delacct2', 'Delete everything') + btn6('ghost', 'closemodal', 'Cancel') })); },
+    delacct2() { if (!S.acct) return; closeModal(); document.body.insertAdjacentHTML('beforeend', dlg6({ ic: D6.trash, tone: 'r', title: 'Are you sure?', body: 'Last check. Your account and everything in it will be <b>gone for good</b>. We cannot bring it back.', extra: `<div class="typed"><small>Account to delete</small>${esc(S.acct.name)}</div>`, acts: btn6('dang', 'delacct', 'Yes, delete my account', 'data-ok="1"') + btn6('', 'closemodal', 'Keep my account') })); },
+    async delacct(d) {
       if (!S.acct) return;
-      if (!window.confirm('Delete your account and all saved seasons? This cannot be undone.')) return;
+      if (APP && !(d && d.ok)) return ACTIONS.delacct1();
+      closeModal();
+      if (!APP && !window.confirm('Delete your account and all saved seasons? This cannot be undone.')) return;
       try { await api('/api/me', { method: 'DELETE' }); } catch (e) { return; }
       devKey(null);
       if ((S.D && S.D.id && S.run) || (S.stored && S.stored.d.id)) { clearRun(); S.D = null; }
@@ -3888,12 +4070,20 @@
     gotrade() { S.tr = { give: null }; go('trade'); },
     tback() { S.tr = null; go('hub'); },
     // Website: the next step is further down the page, so it scrolls into view.
+    tcand(d) { S.tr = { give: null, cand: S.tr && S.tr.cand === +d.i ? null : +d.i }; render(); },
+    tsel(d) { if (S.tr) { S.tr.sel = +d.i; render(); } },
     tgive(d) { S.tr = { give: +d.i, pos: null }; render(); if (APP) window.scrollTo(0, 0); else scrollToEl('trPos'); },
-    tpos(d) { S.tr.pos = d.p; render(); if (APP) window.scrollTo(0, 0); else scrollToEl('trOff'); },
-    tstep(d) { if (d.v === '1') S.tr = { give: null, pos: null }; else S.tr.pos = null; render(); window.scrollTo(0, 0); },
+    tpos(d) { S.tr.pos = d.p; S.tr.sel = 0; render(); if (APP) window.scrollTo(0, 0); else scrollToEl('trOff'); },
+    tstep(d) { if (d.v === '0') return ACTIONS.tback(); if (d.v === '1') S.tr = { give: null, pos: null, cand: S.tr ? S.tr.give : null }; else S.tr.pos = null; render(); window.scrollTo(0, 0); },
     toffer(d) {
       const out = S.user.players[S.tr.give], np = Core.tradeOffers(S.SE, S.tr.give, S.tr.pos)[+d.i], vis = !S.hard || S.revealed;
       if (!np) return;
+      if (APP) {
+        const card = (p, cls, k, base) => `<div class="p ${cls}"><div class="k">${k}</div><span class="jw">${avatar(p.name, p.fromTm, 52, vis ? dp(p) : null, p.pos, p.fromSeason)}<span class="pos">${esc(cls === 'in' ? S.tr.pos : p.slot)}</span></span><div class="nm">${esc(sn(p.name))}</div><div class="s">${p.fromSeason} ${esc(p.fromTm)}</div>${vis ? `<span class="ovr ${ovrCls(dp(p))}">${dp(p)}</span><div class="stx">${TST.slice(0, 3).map(([l, kk, m]) => { const dd = (p[kk] || 0) * m - (out[kk] || 0) * m; return `<div><div class="l">${l}</div><div class="v num ${base || Math.abs(dd) < 0.05 ? '' : dd > 0 ? 'up' : 'dn'}">${sval(p, kk, m)}</div></div>`; }).join('')}</div>` : ''}</div>`;
+        const left = Math.max(0, Core.tradeState(S.SE).left - 1);
+        document.body.insertAdjacentHTML('beforeend', dlg6({ cls: 'wide', title: 'Confirm trade', extra: `<div class="swap2">${card(out, 'out', 'You give', true)}<span class="ar">${D6.arrow}</span>${card(np, 'in', 'You get')}</div><p class="what">${esc(sn(np.name))} takes the minutes and spot of ${esc(sn(out.name))}. Trades left after this: <b>${left}</b></p><div class="note r">${D6.info}A trade cannot be undone.</div>`, acts: btn6('pri', 'tconfirm', D6.swap + 'Make the trade', `data-i="${d.i}"`) + btn6('ghost', 'closemodal', 'Cancel') }));
+        return;
+      }
       document.body.insertAdjacentHTML('beforeend', `<div class="modal"><div class="box"><h2>Confirm trade</h2><p>You give <b>${esc(out.name)}</b>${vis ? ' (' + dp(out) + ')' : ''} and get <b>${esc(np.name)}</b>${vis ? ' (' + dp(np) + ')' : ''}, ${np.fromSeason} ${esc(np.fromTm)}.</p><p class="note">${esc(np.name)} joins at ${esc(S.tr.pos)} and takes over the minutes of ${esc(out.name)} or of whoever shifts. This cannot be undone.</p>
         <div class="ctrl"><button class="btn pri" data-a="tconfirm" data-i="${d.i}">Make the trade</button><button class="btn" data-a="closemodal">Cancel</button></div></div></div>`);
     },
