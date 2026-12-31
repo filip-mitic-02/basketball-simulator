@@ -5,6 +5,9 @@
   const app = document.getElementById('app');
   // The Android app (Capacitor WebView) gets its own phone layout; the website keeps the normal one. ?app=1 previews it in a browser.
   const APP = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) || /[?&]app=1\b/.test(location.search);
+  // Extra re-spins and the extra trade for watching an ad. Off for now: everyone gets the 1 free re-spin and 1 trade only.
+  // Turn back on to offer them again (the server and the replay still accept them).
+  const AD_BONUS = false;
   if (APP) document.body.classList.add('app');
   if (APP && !window.__loaded) {
     window.__loaded = true;
@@ -272,7 +275,7 @@
         try { const r = await api('/api/auth/native', { method: 'POST', body: JSON.stringify({ device: devKey() }) }); devKey(r && r.device); me = await api('/api/me'); }
         catch (e) { if (e && e.status === 401) devKey(null); }
       }
-      if (me && me.user) { S.acct = { id: me.user.id, name: me.user.name, nameSet: me.user.nameSet }; ranksReset(); if (me.prog) { S.prog = me.prog; const an = me.prog.achNew; if (an && an.length) setTimeout(() => achToast(an), 2800); } }
+      if (me && me.user) { S.acct = { id: me.user.id, name: me.user.name, nameSet: me.user.nameSet }; if (me.user.testAds && window.Ads && Ads.setTest) Ads.setTest(true); ranksReset(); if (me.prog) { S.prog = me.prog; const an = me.prog.achNew; if (an && an.length) setTimeout(() => achToast(an), 2800); } }
       if (me && me.user && APP && !devKey()) api('/api/auth/native', { method: 'POST', body: JSON.stringify({ key: true }) }).then(r => devKey(r && r.device)).catch(() => { });
     } catch (e) { /* guest or no backend */ }
     applyCosmetics(); renderAcct();
@@ -1008,7 +1011,7 @@
     const acts = D.phase === 'choose'
       ? `<div class="actions"><div class="dhint ${D.sel == null ? '' : 'on'}">${D.sel == null ? 'Choose a player below' : `Click a glowing spot on the court for <b>${esc(shortName(D.cur.players[D.sel].name))}</b>`}</div>
          <button class="btn ghost" data-a="respin" ${D.skips <= 0 ? 'disabled' : ''}>Re-spin &middot; ${D.skips} left</button>
-         ${D.skips <= 0 && (D.bonus || 0) < Core.MAX_BONUS_SPINS ? '<button class="btn sm" data-a="bonusspin">+1 re-spin &middot; watch an ad</button>' : ''}
+         ${AD_BONUS && D.skips <= 0 && (D.bonus || 0) < Core.MAX_BONUS_SPINS ? '<button class="btn sm" data-a="bonusspin">+1 re-spin &middot; watch an ad</button>' : ''}
          ${S.hard ? `<button class="btn sm" data-a="scout" ${(D.scouts <= 0 || D.scoutedId === D.cur.id) ? 'disabled' : ''}>Scout this roll &middot; ${D.scouts} left</button>` : ''}</div>`
       : D.phase === 'idle' ? `<div class="actions"><button class="btn pri" data-a="spin">Spin</button><button class="btn ghost" disabled>Re-spin &middot; ${D.skips} left</button></div>`
         : '<div class="actions"><div class="spinlbl">Spinning<span>.</span><span>.</span><span>.</span></div></div>';
@@ -1294,7 +1297,7 @@
     const rd = D.round + (D.ghost ? 1 : 0);   // a pick being confirmed already counts
     const dots = '<div class="dots" aria-label="Pick ' + Math.min(rd + 1, 10) + ' of 10">' + Array.from({ length: 10 }, (_, k) => `<i class="${k < rd ? 'd' : k === rd ? 'c' : ''}"></i>`).join('') + '</div>';
     const chips = D.phase === 'choose' ? `<div class="rsp"><button class="rsp-b" data-a="respin" ${D.skips <= 0 ? 'disabled' : ''}>${IC_RS}<span><b>Re-spin</b><small>${D.skips} left</small></span></button>
-      ${D.skips <= 0 && (D.bonus || 0) < Core.MAX_BONUS_SPINS ? `<button class="rsp-b ad" data-a="bonusspin">${IC_CAM}<span><b>Watch ad</b><small>+1 re-spin</small></span></button>` : ''}
+      ${AD_BONUS && D.skips <= 0 && (D.bonus || 0) < Core.MAX_BONUS_SPINS ? `<button class="rsp-b ad" data-a="bonusspin">${IC_CAM}<span><b>Watch ad</b><small>+1 re-spin</small></span></button>` : ''}
       ${S.hard ? `<button class="rsp-b" data-a="scout" ${(D.scouts <= 0 || D.scoutedId === D.cur.id) ? 'disabled' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.500"/><path d="m16 16 5 5"/></svg><span><b>Scout</b><small>${D.scouts} left</small></span></button>` : ''}</div>` : '';
     let layer = '', bar = '';
     if (placing) {
@@ -1779,7 +1782,7 @@
     const p = S.user.players[L.inj.i], g = L.inj.g;
     return `<div class="injbar"><i>${IC_INJ}</i><div><b>Injury report: ${esc(sn(p.name))} is out</b><span>Misses the next ${g === 1 ? 'game' : g + ' games'}. The assistant coach plays the rest of your rotation; you can change the lineup in Tactics.</span></div></div>`;
   };
-  const tradeAdOk = () => { const st = Core.tradeState(S.SE), L = S.SE.L; return !st.open && !S.SE.bt && !S.SE.cur && L.phase === 'season' && st.left <= 0 && st.played <= st.lastGame; };
+  const tradeAdOk = () => { if (!AD_BONUS) return false; const st = Core.tradeState(S.SE), L = S.SE.L; return !st.open && !S.SE.bt && !S.SE.cur && L.phase === 'season' && st.left <= 0 && st.played <= st.lastGame; };
   const tradeBtn = () => {
     const st = Core.tradeState(S.SE);
     if (st.open) return `<button data-a="gotrade">${IC.trade}Trade <em>${st.left} left</em></button>`;
@@ -3592,12 +3595,12 @@
     msort(d) { S.msort = d.v === 'best' ? 'best' : 'recent'; render(); },
     rules() {
       document.body.insertAdjacentHTML('beforeend', `<div class="modal"><div class="box"><h2>Rules</h2>
-      <p><b>Draft.</b> Ten times, spin a random team and season from your chosen era and take one player from that roster. Every position (PG, SG, SF, PF, C) needs exactly two players. Versatile players can fill more than one position. You get 1 free re-spin, and up to 2 more by watching an ad. Hard mode hides stats and overalls, with one Scout to reveal a full roll.</p>
+      <p><b>Draft.</b> Ten times, spin a random team and season from your chosen era and take one player from that roster. Every position (PG, SG, SF, PF, C) needs exactly two players. Versatile players can fill more than one position. You get 1 free re-spin${AD_BONUS ? ', and up to 2 more by watching an ad' : ''}. Hard mode hides stats and overalls, with one Scout to reveal a full roll.</p>
       <p><b>Season.</b> ${RL().games} games against ${RL().teams - 1} strong historical rosters from the same era${S.comp === 'el' ? ' (EuroLeague rules: 40-minute games, five fouls to foul out, one table of 20 clubs)' : ''}. You coach games possession by possession. Play pauses at the end of each quarter and when the opponent goes on a run or your player picks up a fifth foul.</p>
       <p><b>Coaching.</b> Starting five, target minutes, tempo, offense and defense. During a game you can change things at quarter breaks and during timeouts: substitutions, tactics, feeding the ball to a player, doubling a star. Timeouts also restore energy and stop runs. Players tire and foul out.</p>
       <p><b>Moments.</b> When you coach a game step by step, play pauses a few times: a matchup duel in each half, and a coach's call in a close finish, in overtime, after a long scoring drought or when the opponent goes on a big run. A player on a hot streak or in early foul trouble also gets a decision: feed him or spread the ball, sit him or ride the risk. The right read is worth about a point a moment, a guess is worth nothing, and skipping costs nothing. Quick sims have no moments.</p>
       <p><b>Injuries.</b> Now and then one of your players is hurt for one to three games, never more than one at a time. He sits out in quick sims and coached games alike, and the rotation covers for him.</p>
-      <p><b>Trades.</b> Until game 55 you can make one trade from the hub (one more by watching an ad): choose a player to give up and pick one of three offers of similar quality from your era. The new player takes the old one's minutes and spot. A trade cannot be undone.</p>
+      <p><b>Trades.</b> Until game 55 you can make one trade from the hub${AD_BONUS ? ' (one more by watching an ad)' : ''}: choose a player to give up and pick one of three offers of similar quality from your era. The new player takes the old one's minutes and spot. A trade cannot be undone.</p>
       <p><b>Playoffs.</b> ${S.comp === 'el' ? 'The top eight of the table play best-of-five quarterfinals, then the Final Four: two single-game semifinals and the final on neutral ground.' : 'Top eight in each conference, best-of-seven series up to the Finals.'}</p>
       <p><b>Progress.</b> Each finished season earns XP and coins. Levels give more coins, and coins buy cosmetics in the shop (court, card frame, title, name color). Cosmetics only change how the game looks. Two optional ads can give one extra re-spin in the draft and one extra trade in a season.</p>
       <p><b>Saving.</b> Results, achievements, XP and coins are saved only when you are signed in with Google. Guests play normally, but nothing is saved. We store your first name and last initial, your Google account ID, your finished seasons and your progress, nothing else.</p>
@@ -3671,6 +3674,7 @@
     spin() { doSpin(false); },
     respin() { doSpin(true); },
     async bonusspin() {
+      if (!AD_BONUS) return;
       const D = S.D; if (D.phase !== 'choose' || D.skips > 0 || (D.bonus || 0) >= Core.MAX_BONUS_SPINS || D.busy) return;
       D.busy = true;
       // The bonus is claimed from the server as soon as the ad reports the reward (it may still be on screen), so when the player
@@ -3691,6 +3695,7 @@
       doSpin(true, bonusP);   // the reward spins a new team right away
     },
     async bonustrade() {
+      if (!AD_BONUS) return;
       if (S.adBusy) return; S.adBusy = true;
       try { if (await Ads.rewarded('You get one extra trade when this ends.')) Core.bonusTrade(S.SE); } catch (e) { }
       S.adBusy = false; render();

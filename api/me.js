@@ -5,6 +5,7 @@ import { sql } from '../lib/db.js';
 import { pgStore } from '../lib/store.js';
 import { loadProgress } from '../lib/sim.js';
 import { syncAchievements } from '../lib/achlogic.js';
+import { testAdUser } from '../lib/testads.js';
 
 export default async function handler(req, res) {
   try {
@@ -20,7 +21,7 @@ export default async function handler(req, res) {
       // Achievements: catch up on anything already earned (e.g. seasons played before they existed), then report progress.
       let a = null; try { a = await syncAchievements(pgStore, id, null); } catch (e) { }
       const pr = await pgStore.getProfile(id), P = loadProgress();
-      return send(res, 200, { user: { id: r[0].id, name: r[0].name, nameSet: r[0].name_custom == null ? null : !!r[0].name_custom }, prog: pr && { ...P.stateOf(pr.xp), coins: pr.coins, owned: pr.owned, equipped: pr.equipped, ach: a ? a.stats : null, achNew: a ? a.ach : [] } });
+      return send(res, 200, { user: { id: r[0].id, name: r[0].name, nameSet: r[0].name_custom == null ? null : !!r[0].name_custom, ...(testAdUser(r[0].id) ? { testAds: true } : {}) }, prog: pr && { ...P.stateOf(pr.xp), coins: pr.coins, owned: pr.owned, equipped: pr.equipped, ach: a ? a.stats : null, achNew: a ? a.ach : [] } });
     }
     // POST { op: 'name', name }: choose the coach name shown on the leaderboard. Unique (ignoring case); can be changed again after a day.
     if (req.method === 'POST') {
