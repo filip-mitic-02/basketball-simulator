@@ -1773,7 +1773,10 @@
       if (s === 'Conference Finals MVP') { const c = (P.confs || []).find(x => x.mvp && x.mvp.isUser); return nm(c && c.mvp); }
       return '';
     };
-    return `<div class="tcase"><div class="eyebrow">Trophy case</div><div class="tc-row">${mine.map(s => { const i = s.indexOf(': '), ic = icon(s), w = i > 0 ? sn(s.slice(i + 2)) : who(s); return `<div class="tc">${trophy(ic[0], ic[1], 76)}<div class="tcn">${esc(i > 0 ? s.slice(0, i) : s)}</div>${w ? `<div class="tcp">${esc(w)}</div>` : ''}</div>`; }).join('')}</div></div>`;
+    const items = mine.map(s => { const i = s.indexOf(': '), ic = icon(s); return { n: i > 0 ? s.slice(0, i) : s, w: i > 0 ? sn(s.slice(i + 2)) : who(s), ic, champ: /Champions/.test(s) }; });
+    // App: one row of cards that swipes sideways, so the screen is the same length with 2 trophies or 20.
+    if (APP) return `<div class="e5card"><div class="e5h">Trophy case<span class="r">${items.length} ${items.length === 1 ? 'trophy' : 'trophies'}</span></div><div class="e5car">${items.map(t => `<div class="t ${t.champ ? 'ch' : ''}">${trophy(t.ic[0], t.ic[1], 40)}<div class="n">${esc(t.n)}</div>${t.w ? `<div class="p">${esc(t.w)}</div>` : ''}</div>`).join('')}</div></div>`;
+    return `<div class="tcase"><div class="eyebrow">Trophy case</div><div class="tc-row">${items.map(t => `<div class="tc">${trophy(t.ic[0], t.ic[1], 76)}<div class="tcn">${esc(t.n)}</div>${t.w ? `<div class="tcp">${esc(t.w)}</div>` : ''}</div>`).join('')}</div></div>`;
   }
   const injOf = i => (S.L && S.L.inj && S.L.inj.i === i ? S.L.inj.g : 0);
   const IC_INJ = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></svg>';
@@ -1975,7 +1978,88 @@
   function showVerdict(v) {
     const el = document.getElementById('saveInfo'); if (el) el.textContent = SAVE_MSG[v.state];
     const rt = document.getElementById('retryBtn'); if (rt) { rt.hidden = v.state !== 'error'; rt.disabled = false; }
-    const rb = document.getElementById('rewardBox'); if (rb) rb.innerHTML = v.reward ? rewardHtml(v.reward, null) : S.acct ? '' : rb.innerHTML;
+    const sr = document.getElementById('saveRow'); if (sr) sr.classList.toggle('ok', v.state === 'saved' || v.state === 'dup');
+    const rb = document.getElementById('rewardBox'); if (rb) rb.innerHTML = v.reward ? (APP ? rewardApp(v.reward) : rewardHtml(v.reward, null)) : S.acct ? '' : rb.innerHTML;
+  }
+  // ---------- Android app: result screen and season rewards (v5) ----------
+  const E5 = {
+    play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>',
+    share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>',
+    copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
+    ok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor" fill-opacity=".16" stroke="none"/><path d="M7.5 12.5l3 3 6-6.5"/></svg>',
+    star: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z"/></svg>',
+    tag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/></svg>',
+    out: '<svg viewBox="0 0 64 64" fill="none" stroke="#ff5468" stroke-width="3.4" stroke-linecap="round" aria-hidden="true"><circle cx="32" cy="32" r="23"/><path d="M9 32h46M32 9v46M16 16c8 9 8 23 0 32M48 16c-8 9-8 23 0 32" opacity=".45"/><path d="M20 20l24 24M44 20L20 44" stroke-width="5"/></svg>',
+    // where the season's XP came from (labels as progress.js names them)
+    src: {
+      'Record': '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3" y="12" width="4" height="9" rx="1.2"/><rect x="10" y="7" width="4" height="14" rx="1.2"/><rect x="17" y="3" width="4" height="18" rx="1.2"/></svg>',
+      'Season played': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
+      'Playoff rounds won': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h5v6H3M3 19h5v-6M8 8h4v8H8M12 12h4M16 12h5"/></svg>',
+      'Title': '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 3h10v2h3v3a4 4 0 0 1-4 4h-.3A5 5 0 0 1 13 14.9V17h3v3H8v-3h3v-2.1A5 5 0 0 1 8.3 12H8a4 4 0 0 1-4-4V5h3zM6 7v1a2 2 0 0 0 1.4 1.9A6 6 0 0 1 7 8V7zm11 0v1c0 .7-.1 1.3-.4 1.9A2 2 0 0 0 18 8V7z"/></svg>',
+      'No playoff loss': '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5z"/></svg>',
+      'Undefeated season': '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z"/></svg>',
+      'Hard mode x1.5': '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2s5 4.5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 1-3.5S9 11 11 11c0-4 1-9 1-9z"/></svg>'
+    }
+  };
+  // The series that decided the season: who it was against and how it ended (a one-game final shows the game score).
+  function endSeries(L) {
+    const last = lastSeries(L); if (!last) return null;
+    const s = last.s, us = s.a === 0 ? s.wa : s.wb, them = s.a === 0 ? s.wb : s.wa, opp = s.a === 0 ? s.b : s.a;
+    let sc = us + '-' + them;
+    if (us + them === 1) { const g = (L.poGames || []).filter(x => x.round === last.ri && x.opp === opp).pop(); if (g) sc = g.us + '-' + g.them; }
+    return { opp: L.teams[opp].label, sc, round: LG.roundName(last.ri, L.R), kind: last.kind };
+  }
+  function endSubApp(L) {
+    const e = endSeries(L);
+    if (L.phase === 'champion') return e ? `Beat <b>${esc(e.opp)}</b> ${e.sc} in the ${esc(e.round)}` : 'Won it all';
+    if (e && e.kind === 'lost') return `Lost <b>${esc(e.sc)}</b> to <b>${esc(e.opp)}</b> in the ${esc(e.round)}`;
+    return `Finished <b>#${seedOf(L)}</b> in the ${L.R.po.conf < 2 ? 'league' : 'conference'}`;
+  }
+  // Playoff run: one tile per round (won, lost, not reached).
+  function pathApp(L) {
+    const po = L.po; if (!po || !L.userInPlayoffs) return '';
+    const n = L.R.po.rounds.length;
+    return `<div class="e5card"><div class="e5h">Playoff run</div><div class="e5path" style="grid-template-columns:repeat(${n},1fr)">` + L.R.po.rounds.map((_, ri) => {
+      const R = po.rounds[ri], s = R && R.find(x => x.a === 0 || x.b === 0), nm = esc(LG.roundName(ri, L.R).replace(/Conference/i, 'Conf.').replace(/semifinals?/i, 'semis'));
+      if (!s) return `<div class="s na"><div class="r">${nm}</div><div class="sc">&ndash;</div><div class="o">Not reached</div></div>`;
+      const us = s.a === 0 ? s.wa : s.wb, them = s.a === 0 ? s.wb : s.wa, opp = s.a === 0 ? s.b : s.a;
+      let sc = us + '-' + them;
+      if (us + them === 1) { const g = (L.poGames || []).filter(x => x.round === ri && x.opp === opp).pop(); if (g) sc = g.us + '-' + g.them; }
+      const st = !s.done ? 'na' : us > them ? 'w' : 'l';
+      const t = L.teams[opp];
+      return `<div class="s ${st}"><div class="r">${nm}</div><div class="sc num">${sc}</div><div class="o">vs ${esc(t.season && t.tm ? t.season + ' ' + t.tm : t.label)}</div></div>`;
+    }).join('') + '</div></div>';
+  }
+  // XP and coins earned (the full breakdown was on the rewards overlay just before).
+  function rewardApp(rw, preview) {
+    const tile = (cls, ic, lb, v) => `<div class="v ${cls}"><span class="ic">${ic}</span><span><span class="kl">${lb}</span><b class="num">${v}</b></span></div>`;
+    if (rw) return `<div class="e5rw3">${tile('', E5.star, 'XP earned', '+' + rw.xp)}${tile('cn', COIN, 'Coins earned', '+' + (rw.coins + achCoins(rw)))}</div>`;
+    if (preview && !S.acct) return `<div class="e5rw3 one">${tile('', E5.star, 'XP this season (not saved)', preview.xp)}</div>`;
+    if (S.acct && S.D && S.D.id && !S.verdict) return '<p class="e5rwn">Saving your result...</p>';
+    return '';
+  }
+  function endApp(L, r, champ, score) {
+    const pw = (L.poGames || []).filter(g => g.win).length, pl = (L.poGames || []).filter(g => !g.win).length;
+    const res = champ ? (L.R.id === 'el' ? 'EuroLeague Champions' : 'NBA Champions') : L.userInPlayoffs ? 'Eliminated' : 'Missed the playoffs';
+    const v = S.verdict, guestPrev = !S.acct ? PG.xpFor(Core.summarize(S.SE), L.R.games) : null;
+    const saved = v && (v.state === 'saved' || v.state === 'dup');
+    const msg = v ? SAVE_MSG[v.state] : S.acct && S.D && S.D.id ? 'Verifying and saving result...' : 'Playing as guest: this result is not saved. Sign in with Google to keep results and achievements.';
+    return `<div class="e5">
+      <div class="e5hero ${champ ? 'champ' : 'out'}">${champ ? '<div class="rays"></div>' : ''}
+        <div class="e5top"><span class="t">${esc(S.teamName)}</span><span>${S.hard ? "Hard" : "Normal"} &middot; ${eraLabel()}</span></div>
+        <div class="e5ic">${champ ? trophy('ball', '', 62) : E5.out}</div>
+        <div class="e5res">${res}</div>
+        <div class="e5rec num">${r.w}<i>&ndash;</i>${r.l}</div>
+        <div class="e5sub">${endSubApp(L)}</div>
+      </div>
+      <div class="e5acts"><button class="pri" data-a="newgame">${E5.play}New game</button><button data-a="share" aria-label="Share card">${E5.share}</button><button data-a="copy" aria-label="Copy result">${E5.copy}</button></div>
+      <div class="e5save ${saved ? 'ok' : ''}" id="saveRow"><span class="ico">${E5.ok}</span><span id="saveInfo">${msg}</span></div>
+      <button class="btn e5retry" data-a="resubmit" id="retryBtn" ${v && v.state === 'error' ? '' : 'hidden'}>Try again</button>
+      <div id="rewardBox">${v ? (v.reward ? rewardApp(v.reward) : S.acct ? '' : rewardApp(null, guestPrev)) : rewardApp(null, guestPrev)}</div>
+      <div class="e5k3"><div class="hot"><div class="kl">Score</div><div class="kv num">${score}</div></div><div><div class="kl">${L.R.po.conf < 2 ? 'Position' : 'Seed'}</div><div class="kv num">#${seedOf(L)}</div></div><div><div class="kl">Playoffs</div><div class="kv num">${L.userInPlayoffs ? pw + '-' + pl : '&ndash;'}</div></div></div>
+      ${pathApp(L)}
+      ${trophyCase(L)}
+    </div>`;
   }
   SCREENS.end = () => {
     const L = S.L; if (!L.awards) LG.computeAwards(L); if (L.po && L.po.champ != null && !L.poAwards) LG.poAwards(L);
@@ -2007,6 +2091,7 @@
         if (v.state === 'saved' || v.state === 'guest') { if (APP && v.reward && !S.xpClosed) S.pendingAd = true; else setTimeout(() => window.Ads && Ads.interstitial(), 1200); }
       });
     }
+    if (APP) return endApp(L, r, champ, score);
     const margin = (r.pf - r.pa) / G, pw = (L.poGames || []).filter(g => g.win).length, pl = (L.poGames || []).filter(g => !g.win).length;
     const tile = (lb, v, sub, cls) => `<div class="kpi ${cls || ''}"><div class="kl">${lb}</div><div class="kv led num">${v}</div><div class="ks">${sub || ''}</div></div>`;
     const guestPrev = !S.acct ? PG.xpFor(Core.summarize(S.SE), L.R.games) : null;
@@ -2056,13 +2141,19 @@
     if (splash) { X.stage = 1; X.rw = null; if (el) el.remove(); el = null; }
     if (rw !== undefined && !splash) X.rw = rw;
     if (!el) { if (!splash && X.stage === 1) return; el = document.createElement('div'); el.id = 'xpov'; document.body.appendChild(el); }
-    if (X.stage === 1) { if (splash) el.innerHTML = splash; return; }
+    if (X.stage === 1) { if (splash) { el.classList.remove('x5'); el.innerHTML = splash; } return; }
     rw = X.rw;
     if (rw === false) { el.remove(); xpDone(); return; }
-    if (rw === 'error') { el.innerHTML = `<div class="xpc"><div class="xpk">Season rewards</div><h2 class="xpres">Not sent yet</h2><p class="xpnote">Could not reach the server. Your result is kept on this phone and will be sent automatically.</p><button class="btn pri xpgo" data-a="resubmit">Try again</button><button class="btn xpgo xplater" data-a="xpclose">Later</button></div>`; return; }
-    if (!rw) { el.innerHTML = '<div class="xpc"><div class="xps">Saving your result...</div></div>'; return; }
+    if (rw === 'error') { el.classList.remove('x5'); el.innerHTML = `<div class="xpc"><div class="xpk">Season rewards</div><h2 class="xpres">Not sent yet</h2><p class="xpnote">Could not reach the server. Your result is kept on this phone and will be sent automatically.</p><button class="btn pri xpgo" data-a="resubmit">Try again</button><button class="btn xpgo xplater" data-a="xpclose">Later</button></div>`; return; }
+    if (!rw) { el.classList.remove('x5'); el.innerHTML = '<div class="xpc"><div class="xps">Saving your result...</div></div>'; return; }
     const a = PG.stateOf(Math.max(0, rw.state.xp - rw.xp));
-    el.innerHTML = `<div class="xpc"><div class="xpk">Season rewards</div><div class="xpbig"><b class="led num" id="xpn">+0</b><span>XP</span></div>
+    el.classList.toggle('x5', APP);
+    if (APP) el.innerHTML = `<div class="x5c"><div class="x5k">Season rewards</div>
+      <div class="x5hero"><div class="xp"><b class="num" id="xpn">+0</b><small>XP</small></div><div class="cn">${COIN}<b class="num" id="xpcn">+0</b><small>COINS</small></div></div>
+      <div class="x5lv"><div class="top"><span class="l">Level<b class="num" id="xplv">${a.level}</b></span><span class="n" id="xpt"></span></div><div class="bar"><i id="xpb" style="width:${a.max ? 100 : Math.round(100 * a.into / a.span)}%"></i></div></div>
+      <div class="x5src2">${rw.parts.map(p => `<div class="r ${/^Hard/.test(p[0]) ? 'hard' : ''}"><span class="ic">${E5.src[p[0]] || E5.star}</span><span class="t">${esc(p[0])}</span><span class="v num">+${p[1]}<small>XP</small></span></div>`).join('')}<div class="r tot"><span></span><span class="t">Total</span><span class="v num">+${rw.xp}<small>XP</small></span></div></div>
+      ${achApp(rw.ach)}</div><div class="x5foot"><button class="btn pri xpgo" data-a="xpclose">Continue</button></div>`;
+    else el.innerHTML = `<div class="xpc"><div class="xpk">Season rewards</div><div class="xpbig"><b class="led num" id="xpn">+0</b><span>XP</span></div>
       <div class="xpcoin">${COIN}<b class="num" id="xpcn">+0</b><span>coins</span></div>
       <div class="xplv"><div class="xpl"><span>Level</span><b class="led num" id="xplv">${a.level}</b></div><div class="xpbar"><i id="xpb" style="width:${a.max ? 100 : Math.round(100 * a.into / a.span)}%"></i></div><div class="xpt" id="xpt"></div></div>
       <div class="xpparts">${rw.parts.map(p => `<span><em>${esc(p[0])}</em> +${p[1]}</span>`).join('')}</div>${achBlock(rw.ach, true)}
@@ -2077,13 +2168,20 @@
       const q = id => document.getElementById(id);
       q('xpn').textContent = '+' + x; q('xpcn').textContent = '+' + Math.round((rw.coins + achCoins(rw)) * e);
       q('xplv').textContent = st.level; q('xpb').style.width = (st.max ? 100 : Math.round(100 * st.into / st.span)) + '%';
-      q('xpt').textContent = st.max ? 'Max level' : st.into + ' / ' + st.span + ' XP to next level';
+      if (APP) q('xpt').innerHTML = st.max ? 'Max level' : '<b>' + st.into + '</b> / ' + st.span + ' XP to level ' + (st.level + 1);
+      else q('xpt').textContent = st.max ? 'Max level' : st.into + ' / ' + st.span + ' XP to next level';
       if (st.level !== lastLv) { lastLv = st.level; q('xplv').classList.add('pop'); setTimeout(() => { const n = q('xplv'); n && n.classList.remove('pop'); }, 700); }
       if (t < 1) requestAnimationFrame(frame); else if (up) el.classList.add('lvup');
     };
     requestAnimationFrame(frame);
   }
   const achCoins = rw => (rw.ach || []).reduce((a, x) => a + x.coins, 0);
+  // App overlay: one compact row per achievement; a title it unlocks is a small tag in that row.
+  function achApp(list) {
+    if (!list || !list.length) return '';
+    const desc = a => { const d = (PG.ACH || []).find(x => x.id === a.id); return d && d.desc ? d.desc.replace(/\.$/, '') : ''; };
+    return `<div class="e5card x5ach"><div class="e5h"><b>${list.length}</b>&nbsp;${list.length === 1 ? 'achievement unlocked' : 'achievements unlocked'}</div><div class="e5ach">${list.map(a => `<div class="a ${a.title ? 'ttl' : ''}"><span class="ic">${a.title ? E5.tag : E5.star}</span><span class="t">${esc(a.name)}${a.title ? `<span class="tchip">${E5.tag}NEW TITLE <em>${esc(a.title)}</em></span>` : desc(a) ? `<small>${esc(desc(a))}</small>` : ''}</span><span class="c">${a.coins ? COIN + '+' + a.coins : ''}</span></div>`).join('')}</div></div>`;
+  }
   function achBlock(list, late) {
     if (!list || !list.length) return '';
     return `<div class="xpach${late ? ' late' : ''}"><div class="xpk">${list.length === 1 ? 'Achievement unlocked' : list.length + ' achievements unlocked'}</div>${list.map(a => `<div class="xpa"><b>${esc(a.name)}</b><span>${COIN}+${a.coins}${a.title ? ` &middot; new title <em>${esc(a.title)}</em>` : ''}</span></div>`).join('')}</div>`;
