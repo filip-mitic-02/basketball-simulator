@@ -214,6 +214,26 @@
     const h = a.getAttribute('href') || '';
     if (/^\/api\/auth\//.test(h) || /^mailto:/.test(h)) { e.preventDefault(); window.top.location.href = a.href; }
   }, true);
+  // Computers: the game is drawn like the phone, so hide the scroll bars (the wheel and touchpad still scroll) and let the
+  // mouse drag rows that scroll sideways (shop, trophy case), which a mouse wheel cannot move.
+  if (FRAMED) document.documentElement.classList.add('framed');
+  if (!NATIVE) (() => {
+    let d = null;
+    const side = el => { for (; el && el !== document.body; el = el.parentElement) if (el.scrollWidth > el.clientWidth + 2 && /(auto|scroll)/.test(getComputedStyle(el).overflowX)) return el; return null; };
+    document.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' || e.button !== 0) return; const el = side(e.target); if (el) d = { el, x: e.clientX, l: el.scrollLeft, moved: false }; }, true);
+    document.addEventListener('pointermove', e => {
+      if (!d) return; const dx = e.clientX - d.x;
+      if (!d.moved) { if (Math.abs(dx) < 6) return; d.moved = true; d.el.classList.add('dragx'); }
+      d.el.scrollLeft = d.l - dx; e.preventDefault();
+    }, true);
+    const up = () => {
+      if (!d) return; const { el, moved } = d; d = null; el.classList.remove('dragx');
+      if (!moved) return;   // a drag is not a tap: swallow the click that follows it
+      const k = ev => { ev.stopPropagation(); ev.preventDefault(); };
+      document.addEventListener('click', k, true); setTimeout(() => document.removeEventListener('click', k, true), 60);
+    };
+    document.addEventListener('pointerup', up, true); document.addEventListener('pointercancel', up, true);
+  })();
   if (FRAMED) window.addEventListener('message', e => {
     if (e.origin !== location.origin || !e.data || e.data.ps !== 'nav' || !ACTIONS.navtab) return;
     if (S.sheet) { S.sheet = null; refreshSheet(); }
