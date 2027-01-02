@@ -1578,7 +1578,7 @@
     chev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>'
   };
   // Action block shared by the season and the playoffs: Coach + Tactics on top, the ways to simulate below (the biggest one highlighted).
-  const simTile = (a, ic, t, sub, all) => `<button class="${all ? 'all' : ''}" data-a="${a}">${ic}<b>${t}</b><small>${sub}</small></button>`;
+  const simTile = (a, ic, t, sub, all) => `<button class="${all ? 'all' : ''}" data-a="${a}" aria-label="${t}: ${sub}">${ic}<b>${t}</b></button>`;
   const actBlock = (play, sims, extra) => `<div class="c3ac"><button class="co" data-a="${play}"><span class="pi">${C3IC.play}</span><span><b>Coach this game</b><small>Possession by possession</small></span></button><button class="tc" data-a="gocoach">${IC.tact}<span>Tactics</span></button></div>
       <div class="c4t" style="grid-template-columns:repeat(${sims.length},1fr)">${sims.join('')}</div>${extra || ''}`;
   // The user's team has no club crest: an amber badge with its initials (a crest from the shop can replace it later).
@@ -1606,13 +1606,17 @@
     const acts = actBlock('play', sims, trade + tradeAdRow());
     return `${injBar()}<div class="c3">${season}${next}${acts}</div>`;
   }
+  // One result row (Recent games and the live feed while the season is simulated).
+  function c3Row(L, g, cls) {
+    const t = L.teams[g.opp], P = S.user.players, top = g.top != null && P[g.top] ? `<span class="tp">${esc(g2Last(P[g.top].name))} ${g.tp} pts</span>` : '';
+    return `<div class="c3gr${cls ? ' ' + cls : ''}"><span class="n">${g.day + 1}</span><span class="wl ${g.win ? 'W' : 'L'}">${g.win ? 'W' : 'L'}</span><span class="op">${crest(t.tm, 28)}<div><b>${clubName(t)}</b><small>${g.home ? 'Home' : 'Away'} &middot; ${esc(String(t.season))}${top ? ' &middot; ' : ''}${top}</small></div></span><span class="sc"><b class="num">${g.us}&ndash;${g.them}${g.ot ? ' OT' : ''}</b><small class="${g.win ? 'p' : 'm'}">${g.us >= g.them ? '+' : '&minus;'}${Math.abs(g.us - g.them)}</small></span></div>`;
+  }
   function c3Games() {
     const L = S.L, r = L.rec[0], gs = L.userGames.slice().reverse(), gp = r.w + r.l, T = L.teams, P = S.user.players;
     if (!gs.length) return '<div class="c3empty"><b>No games yet</b><span>Your results show up here after the first game.</span></div>';
     const pf = r.pf / gp, pa = r.pa / gp, m = pf - pa;
     const sum = `<div class="c3sum"><div><b class="g">${r.w}&ndash;${r.l}</b><span>Record</span></div><div><b class="a">${m >= 0 ? '+' : '&minus;'}${Math.abs(m).toFixed(1)}</b><span>Avg margin</span></div><div><b>${pf.toFixed(1)}</b><span>Pts per game</span></div></div>`;
-    return sum + `<div class="c3gl">${gs.map(g => { const t = T[g.opp], top = g.top != null && P[g.top] ? `<span class="tp">${esc(g2Last(P[g.top].name))} ${g.tp} pts</span>` : '';
-      return `<div class="c3gr"><span class="n">${g.day + 1}</span><span class="wl ${g.win ? 'W' : 'L'}">${g.win ? 'W' : 'L'}</span><span class="op">${crest(t.tm, 28)}<div><b>${clubName(t)}</b><small>${g.home ? 'Home' : 'Away'} &middot; ${esc(String(t.season))}${top ? ' &middot; ' : ''}${top}</small></div></span><span class="sc"><b class="num">${g.us}&ndash;${g.them}${g.ot ? ' OT' : ''}</b><small class="${g.win ? 'p' : 'm'}">${g.us >= g.them ? '+' : '&minus;'}${Math.abs(g.us - g.them)}</small></span></div>`; }).join('')}</div>`;
+    return sum + `<div class="c3gl">${gs.map(g => c3Row(L, g)).join('')}</div>`;
   }
   function c3Table() {
     const L = S.L, multi = L.R.po.conf >= 2, all = S.standAll || !multi, seeds = L.R.po.seeds || 8, T = L.teams;
@@ -3728,6 +3732,8 @@
     'A single bad quarter matters more in a 38-game season than in an 82-game one.'
   ];
   const simFact = { base: 0, t0: 0 };
+  const SXIC = { bulb: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1.3 1.7 1.5 2.5h5c.2-.8.7-1.7 1.5-2.5A6 6 0 0 0 12 3z"/></svg>',
+    stop: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>' };
   function simPanel(L) {
     const g = L.userGames, n = g.length, r = L.rec[0], last = g.slice(-12), lg = g[n - 1];
     const pips = last.map(x => `<i class="pip ${x.win ? 'w' : 'l'}">${x.win ? 'W' : 'L'}</i>`).join('');
@@ -3739,15 +3745,51 @@
       ${lg ? `<div class="simp-last ${lg.win ? 'w' : 'l'}"><b>${lg.win ? 'W' : 'L'}</b><span>${lg.home ? 'vs' : '@'} ${esc(opp ? opp.label : '')}</span><b class="num">${lg.us}-${lg.them}${lg.ot ? ' OT' : ''}</b></div>` : ''}
       <div class="simp-fact"><small>Did you know</small>${esc(fact)}</div></div>`;
   }
+  // Phone layout: a live sim screen. It is drawn once and then only patched game by game, so the new result can slide in.
+  const SIMX = { days: 0, n: 0, shown: 0, stop: false, fact: '' };
+  const simFactNow = () => { const FL = S.comp === 'el' ? FACTS_EL : FACTS; return FL[(simFact.base + Math.floor((performance.now() - simFact.t0) / 6500)) % FL.length]; };
+  const simPace = (r, N) => { const gp = r.w + r.l; if (!gp) return 'Tip-off'; const w = Math.round(r.w / gp * N); return `On pace for <b class="num">${w}&ndash;${N - w}</b>`; };
+  const simDots = UG => { const l10 = UG.slice(-10); return Array.from({ length: 10 }, (_, j) => { const g = l10[j]; return g ? `<i class="${g.win ? 'W' : 'L'}">${g.win ? 'W' : 'L'}</i>` : '<i class="e"></i>'; }).join(''); };
+  function simApp(L) {
+    const r = L.rec[0], N = L.R.games, UG = L.userGames, X = SIMX; X.fact = simFactNow(); X.shown = UG.length;
+    const label = X.days >= N ? 'Rest of season' : 'Next ' + X.days;
+    return `<div class="c3 sx"><div class="c3sn sx-hd">
+      <div class="r1"><div><div class="k">${esc(S.teamName)}</div><div class="rec num" id="sxRec">${r.w}<i>&ndash;</i>${r.l}</div></div>
+        <div class="rt"><span class="sx-live"><i></i>Simulating</span><span class="gmn" id="sxGm">Game <b>${Math.min(UG.length, N)}</b> of ${N}</span></div></div>
+      <div class="sx-pace" id="sxPace">${simPace(r, N)}</div>
+      <div class="form"><span>Last 10</span><div class="dots" id="sxDots">${simDots(UG)}</div></div>
+      <div class="sx-run"><div class="lb"><span>${label}</span><b class="num" id="sxCnt">${X.n} / ${X.days}</b></div><div class="prog"><i id="sxBar" style="width:${X.days ? 100 * X.n / X.days : 0}%"></i></div></div></div>
+      <div class="sx-eb">Latest results</div>
+      <div class="c3gl sx-feed" id="sxFeed">${UG.slice(-4).reverse().map(g => c3Row(L, g)).join('') || '<div class="sx-wait">First result coming up&hellip;</div>'}</div>
+      <div class="sx-fact"><span class="ic">${SXIC.bulb}</span><div><small>Did you know</small><span id="sxFact">${esc(X.fact)}</span></div></div>
+      <button class="d6btn sx-stop" data-a="simstop">${SXIC.stop}Stop here</button></div>`;
+  }
+  function simUpd(L) {
+    const r = L.rec[0], N = L.R.games, UG = L.userGames, X = SIMX, $ = id => document.getElementById(id);
+    if (!$('sxRec')) { app.innerHTML = simApp(L); return; }
+    $('sxRec').innerHTML = `${r.w}<i>&ndash;</i>${r.l}`; $('sxGm').innerHTML = `Game <b>${Math.min(UG.length, N)}</b> of ${N}`;
+    $('sxPace').innerHTML = simPace(r, N); $('sxDots').innerHTML = simDots(UG);
+    $('sxCnt').textContent = `${X.n} / ${X.days}`; $('sxBar').style.width = (X.days ? 100 * X.n / X.days : 0) + '%';
+    const feed = $('sxFeed');
+    if (UG.length > X.shown) {
+      const w = feed.querySelector('.sx-wait'); if (w) w.remove();
+      UG.slice(X.shown).forEach(g => feed.insertAdjacentHTML('afterbegin', c3Row(L, g, 'sx-in')));
+      X.shown = UG.length; while (feed.children.length > 4) feed.lastElementChild.remove();
+    }
+    const f = simFactNow(); if (f !== X.fact) { X.fact = f; $('sxFact').textContent = f; }
+  }
   function chunkSim(days) {
     const L = S.L; let n = 0;
     simFact.base = Math.floor(Math.random() * FACTS.length); simFact.t0 = performance.now();
+    SIMX.days = Math.min(days, L.R.games - L.day); SIMX.n = 0; SIMX.stop = false;
+    const draw = () => { if (APP) { SIMX.n = n; simUpd(L); } else app.innerHTML = simPanel(L); };
     const step = () => {
       if (S.screen !== 'sim') return;
+      if (SIMX.stop) { go('hub'); return; }
       if (n < days && L.phase === 'season') { Core.quick(S.SE); n++; }
-      if (n < days && L.phase === 'season') { app.innerHTML = simPanel(L); setTimeout(step, 85); } else go('hub');
+      if (n < days && L.phase === 'season') { draw(); setTimeout(step, APP ? 95 : 85); } else { if (APP) { draw(); setTimeout(() => { if (S.screen === 'sim') go('hub'); }, 450); } else go('hub'); }
     };
-    S.screen = 'sim'; app.innerHTML = simPanel(L); setTimeout(step, 85);
+    S.screen = 'sim'; if (APP) { app.innerHTML = ''; } draw(); window.scrollTo(0, 0); setTimeout(step, APP ? 200 : 85);
   }
   function locked() { if (APP) { toast('Locked. Call a timeout to make changes.'); return; } const el = document.getElementById('alerts'); if (el) { el.insertAdjacentHTML('beforeend', '<div class="banner">Locked. You can make changes at quarter breaks or by calling a timeout.</div>'); } }
 
@@ -4122,6 +4164,7 @@
     play() { beginGame(Core.beginLive(S.SE, false)); },
     quick() { Core.quick(S.SE); go('hub'); },
     sim10() { chunkSim(10); },
+    simstop() { SIMX.stop = true; },
     simall() { chunkSim(S.L.R.games); },
     startpo() { Core.startPlayoffs(S.SE); S.saved = false; routeByPhase(); },
     playpo() { beginGame(Core.beginLive(S.SE, true)); },
