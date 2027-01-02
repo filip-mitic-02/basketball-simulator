@@ -5,7 +5,7 @@
   'use strict';
   const KEY = 'A-EU-5946530125';
   const HOST = { EU: 'https://eu.aptabase.com', US: 'https://us.aptabase.com' }[(KEY.split('-')[1]) || ''];
-  const on = !!(KEY && HOST) && typeof fetch === 'function';
+  const on = !!(KEY && HOST) && typeof fetch === 'function' && !window.__SHELL;   // the desktop frame: the game inside it counts
   const cap = window.Capacitor, native = !!(cap && cap.isNativePlatform && cap.isNativePlatform());
   let sid = '', last = 0, ver = native ? '' : 'web', queue = [];
   function session() {

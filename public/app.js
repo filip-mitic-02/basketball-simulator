@@ -3,8 +3,14 @@
   'use strict';
   const E = Engine, LG = League;
   const app = document.getElementById('app');
-  // The Android app (Capacitor WebView) gets its own phone layout; the website keeps the normal one. ?app=1 previews it in a browser.
-  const APP = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) || /[?&]app=1\b/.test(location.search);
+  // On a wide screen the page is only the desktop frame (shell.js) around this game in an iframe: nothing to run here.
+  if (window.__SHELL) return;
+  // NATIVE: inside the Android app (Capacitor). APP: the phone layout, used everywhere now (app, phone browsers and, inside the
+  // desktop frame, computers). ?web=1 still opens the old website layout as a fallback.
+  const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  const APP = NATIVE || !/[?&]web=1\b/.test(location.search);
+  // FRAMED: running inside the desktop frame. Sign-in and outside links must open in the whole window (Google refuses iframes).
+  const FRAMED = !NATIVE && window.top !== window && /[?&]framed=1\b/.test(location.search);
   // Extra re-spins and the extra trade for watching an ad. Off for now: everyone gets the 1 free re-spin and 1 trade only.
   // Turn back on to offer them again (the server and the replay still accept them).
   const AD_BONUS = false;
@@ -17,7 +23,7 @@
       ld.innerHTML = '<div class="alm"><svg class="alr" viewBox="0 0 140 140" aria-hidden="true"><circle cx="70" cy="70" r="64" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="3"/><circle class="alarc" cx="70" cy="70" r="64" fill="none" stroke="url(#alg)" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="120 300"/><defs><linearGradient id="alg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFB020"/><stop offset="1" stop-color="#FF6A1A"/></linearGradient></defs></svg><svg class="alb" viewBox="0 0 64 64" aria-hidden="true"><defs><radialGradient id="alball" cx=".4" cy=".35" r=".8"><stop offset="0" stop-color="#FFD36B"/><stop offset=".55" stop-color="#FFA81C"/><stop offset="1" stop-color="#F2790A"/></radialGradient></defs><circle cx="32" cy="32" r="27" fill="url(#alball)"/><g stroke="#0B1220" stroke-width="2.4" fill="none" stroke-linecap="round"><circle cx="32" cy="32" r="27"/><path d="M32 5v54M5 32h54M14 12c8 7 8 33 0 40M50 12c-8 7-8 33 0 40"/></g></svg></div><div class="alt"><span>PERFECT <b>SEASON</b></span></div>';
       document.body.appendChild(ld);
     }
-    const t0 = window.__ldT0 || Date.now(), hide = () => { ld.classList.add('out'); setTimeout(() => ld.remove(), 500); }, done = () => { const w = Math.max(0, 2400 - (Date.now() - t0)); setTimeout(function chk() { if (window.__S && window.__S.screen === 'loading' && Date.now() - t0 < 6000) return setTimeout(chk, 150); hide(); }, w); };
+    const t0 = window.__ldT0 || Date.now(), hide = () => { ld.classList.add('out'); setTimeout(() => ld.remove(), 500); }, done = () => { const w = NATIVE ? Math.max(0, 2400 - (Date.now() - t0)) : 0; setTimeout(function chk() { if (window.__S && window.__S.screen === 'loading' && Date.now() - t0 < 6000) return setTimeout(chk, 150); hide(); }, w); };
     if (document.readyState === 'complete') done(); else window.addEventListener('load', done);
     setTimeout(hide, 7000);
   }
@@ -202,7 +208,18 @@
     catch (e) { /* not enough coins or already owned: the screen below shows the real state */ try { const me = await api('/api/me'); if (me.prog) setProg(me.prog); } catch (e2) { } }
     if (S.screen === 'profile') { const y = window.scrollY; render(); window.scrollTo(0, y); }
   }
-  function go(screen) { S.screen = screen; if (S.sheet && (S.sheet.startsWith('h_') || (APP && S.sheet === 'account'))) S.sheet = null; if (screen === 'prep' || screen === 'coach') S.ctab = 'lineup'; if (screen === 'hub') S.htab = S.htab || 'games'; render(); window.scrollTo(0, 0); if (screen === 'menu') menuArrive(); }
+  const tellFrame = () => { if (FRAMED) try { window.parent.postMessage({ ps: 'screen', screen: S.screen }, location.origin); } catch (e) { } };
+  if (FRAMED) document.addEventListener('click', e => {
+    const a = e.target.closest && e.target.closest('a[href]'); if (!a) return;
+    const h = a.getAttribute('href') || '';
+    if (/^\/api\/auth\//.test(h) || /^mailto:/.test(h)) { e.preventDefault(); window.top.location.href = a.href; }
+  }, true);
+  if (FRAMED) window.addEventListener('message', e => {
+    if (e.origin !== location.origin || !e.data || e.data.ps !== 'nav' || !ACTIONS.navtab) return;
+    if (S.sheet) { S.sheet = null; refreshSheet(); }
+    ACTIONS.navtab({ v: e.data.v });
+  });
+  function go(screen) { if (FRAMED) setTimeout(tellFrame, 0); S.screen = screen; if (S.sheet && (S.sheet.startsWith('h_') || (APP && S.sheet === 'account'))) S.sheet = null; if (screen === 'prep' || screen === 'coach') S.ctab = 'lineup'; if (screen === 'hub') S.htab = S.htab || 'games'; render(); window.scrollTo(0, 0); if (screen === 'menu') menuArrive(); }
   function render() {
     if (S.screen !== 'game') stopLive();
     if (S.screen !== 'end') document.body.classList.remove('endveil');
@@ -271,12 +288,12 @@
     try {
       let me = await api('/api/me');
       // Android app: the session cookie can be lost when the app is closed right after signing in. The device key brings the session back.
-      if (me && !me.user && APP && devKey()) {
+      if (me && !me.user && NATIVE && devKey()) {
         try { const r = await api('/api/auth/native', { method: 'POST', body: JSON.stringify({ device: devKey() }) }); devKey(r && r.device); me = await api('/api/me'); }
         catch (e) { if (e && e.status === 401) devKey(null); }
       }
       if (me && me.user) { S.acct = { id: me.user.id, name: me.user.name, nameSet: me.user.nameSet }; if (me.user.testAds && window.Ads && Ads.setTest) Ads.setTest(true); ranksReset(); if (me.prog) { S.prog = me.prog; const an = me.prog.achNew; if (an && an.length) setTimeout(() => achToast(an), 2800); } }
-      if (me && me.user && APP && !devKey()) api('/api/auth/native', { method: 'POST', body: JSON.stringify({ key: true }) }).then(r => devKey(r && r.device)).catch(() => { });
+      if (me && me.user && NATIVE && !devKey()) api('/api/auth/native', { method: 'POST', body: JSON.stringify({ key: true }) }).then(r => devKey(r && r.device)).catch(() => { });
     } catch (e) { /* guest or no backend */ }
     applyCosmetics(); renderAcct();
     if (loginFailed && !S.acct) { const el = document.getElementById('acct'); if (el) el.insertAdjacentHTML('afterbegin', '<span class="lf">Sign-in failed, try again. </span>'); }
@@ -420,7 +437,7 @@
   // has finished at least 3, and at most once every 60 days from our side (Google also limits how often it really appears).
   // It opens when the player goes back to the menu, so it never lands on top of an ad or the season rewards.
   function reviewMark(v, good) {
-    if (!APP || !v || (v.state !== 'saved' && v.state !== 'guest')) return;
+    if (!NATIVE || !v || (v.state !== 'saved' && v.state !== 'guest')) return;
     const R = cget('review') || { n: 0, at: 0 }; R.n = (R.n || 0) + 1;
     if (good && R.n >= 2 && Date.now() - (R.at || 0) > 60 * 864e5) R.due = 1;   // kept on the phone, so Back or closing the app does not lose it
     cset('review', R);
@@ -1114,7 +1131,10 @@
   function acctApp() {
     const p = S.prog, li = (ic, t, sub, a, cls) => `<button class="d6li ${cls || ''}" data-a="${a}"><span class="ic">${ic}</span><span class="t">${t}${sub ? `<small>${sub}</small>` : ''}</span><span class="ch">${D6.chev}</span></button>`;
     const game = `<div class="d6grp"><div class="gh">Game</div>${li(D6.book, 'Rules', 'How the draft, season and playoffs work', 'acctrules')}${li(D6.bulb, 'Show tips again', 'The short hints on each screen', 'tipsreset')}</div>`;
-    const priv = `<div class="d6grp"><div class="gh">Privacy</div>${li(D6.shield, 'Privacy policy', '', 'acctprivacy')}${window.Ads && Ads.privacyNeeded && Ads.privacyNeeded() ? li(D6.ad, 'Ad privacy choices', 'Change your consent for ads', 'adprivacy') : ''}</div>`;
+    // Website only: a contact row and the Android app (the app itself already is the Android app).
+    const mail = NATIVE ? '' : `<a class="d6li" href="mailto:perfectseasongames@gmail.com"><span class="ic">${D6.mail}</span><span class="t">Contact<small>perfectseasongames@gmail.com</small></span><span class="ch">${D6.chev}</span></a>`;
+    const droid = NATIVE ? '' : `<div class="d6grp"><div class="gh">Android app</div><div class="d6app">${playBtn()}<span>Same account.<br>Play anywhere.</span></div></div>`;
+    const priv = `<div class="d6grp"><div class="gh">Privacy</div>${li(D6.shield, 'Privacy policy', '', 'acctprivacy')}${window.Ads && Ads.privacyNeeded && Ads.privacyNeeded() ? li(D6.ad, 'Ad privacy choices', 'Change your consent for ads', 'adprivacy') : ''}${mail}</div>${droid}`;
     const foot = '<div class="d6foot">Perfect Season is an independent fan game, not affiliated with the NBA or Euroleague Basketball.</div>';
     const top = `<div class="d6shh"><h2>Account</h2><button class="d6x" data-a="sheetclose" aria-label="Close">${D6.x}</button></div>`;
     if (!S.acct) {
@@ -2014,8 +2034,9 @@
     document.addEventListener('pointerdown', push, { once: true, passive: true });
     window.addEventListener('popstate', () => {
       if (nativeBack) return;
-      push();
-      handleBack();
+      if (NATIVE) { push(); handleBack(); return; }
+      // Website: Back steps through the game like in the app; on the menu it leaves the site as usual.
+      if (handleBack()) push(); else { try { history.back(); } catch (e) { } }
     });
   }
   function seedOf(L) { const st = LG.standings(L).filter(x => x.conf === L.conf[0]); return st.findIndex(x => x.i === 0) + 1; }
@@ -3562,7 +3583,7 @@
   const sv6 = (d, f) => `<svg viewBox="0 0 24 24" aria-hidden="true" ${f ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"'}>${d}</svg>`;
   const D6 = {
     door: sv6('<path d="M14 3h5v18h-5M14 12H4M8 8l-4 4 4 4"/>'), redo: sv6('<path d="M4 12a8 8 0 1 1 2.3 5.6M4 20v-5h5"/>'),
-    trash: sv6('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>'), out: sv6('<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/>'),
+    mail: sv6('<path d="M3 6h18v12H3z"/><path d="M3 7l9 6 9-6"/>'), trash: sv6('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>'), out: sv6('<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/>'),
     dl: sv6('<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>'), wifi: sv6('<path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M12 20h.01"/>'),
     wave: sv6('<path d="M7 11V5.5a1.5 1.5 0 0 1 3 0V10M10 9.5V4a1.5 1.5 0 0 1 3 0v6M13 9.5V5a1.5 1.5 0 0 1 3 0v6M16 10V7.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7 7 7 0 0 1-6-3.4L3.8 13.6a1.5 1.5 0 0 1 2.5-1.6L7 13"/>'),
     coins: sv6('<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/>'),
@@ -3914,7 +3935,7 @@
         S.starting = true; startBusy(true);
         await Promise.race([S.acctReady, new Promise(r => setTimeout(r, 8000))]);
         // App with a saved device key but no account yet (the first check failed on a weak connection): try once more.
-        if (!S.acct && APP && devKey()) await Promise.race([initAccount().catch(() => { }), new Promise(r => setTimeout(r, 8000))]);
+        if (!S.acct && NATIVE && devKey()) await Promise.race([initAccount().catch(() => { }), new Promise(r => setTimeout(r, 8000))]);
         S.acctChecked = true; S.starting = false; startBusy(false);
         if (S.screen !== 'menu') return;
       }
@@ -4232,7 +4253,7 @@
         if (APP && SH && uri) { await SH.share({ title: 'Perfect Season', text, files: [uri], dialogTitle: 'Share your season' }); return; }
         const file = new File([blob], 'perfect-season.jpg', { type: 'image/jpeg' });
         if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text }); return; }
-        if (APP) {
+        if (NATIVE) {
           const url = URL.createObjectURL(blob);
           closeModal();
           document.body.insertAdjacentHTML('beforeend', `<div class="modal sharefull" data-a="closemodal"><img class="shareimg" alt="Share card" src="${url}"><div class="sharehint">Take a screenshot to share it. Tap to close.</div></div>`);
@@ -4421,6 +4442,7 @@
     setPool(); readStored(); S.screen = 'menu'; render(); T('app_open', { comp: S.comp }); S.acctReady = initAccount().catch(() => { }); S.acctReady.then(() => flushDone());
     if (APP) setInterval(tipTick, 400);
     if (APP) setTimeout(menuArrive, 2500);
+    if (FRAMED) setTimeout(tellFrame, 500);
     setTimeout(() => { Object.values(COMPS).forEach(c => { if (!S.cache[c.id]) fetch(c.file).then(r => r.json()).then(D => { if (!S.cache[c.id]) S.cache[c.id] = Core.mkTeams(D); }).catch(() => { }); }); }, 2500);
   }).catch(loadFailed);
   window.__S = S; window.__dp = dp; window.__xpov = xpOv; window.__render = render; window.__setProg = setProg; window.__celebrate = celebrate;

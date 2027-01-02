@@ -8,7 +8,7 @@ const hdr = Object.fromEntries(cfg.headers[0].headers.map(h => [h.key, h.value])
 test('security headers are configured', () => {
   for (const k of ['Content-Security-Policy', 'Strict-Transport-Security', 'X-Content-Type-Options', 'Referrer-Policy', 'X-Frame-Options']) assert.ok(hdr[k], k);
   assert.match(hdr['Content-Security-Policy'], /script-src 'self'(;|$)/);
-  assert.match(hdr['Content-Security-Policy'], /frame-ancestors 'none'/);
+  assert.match(hdr['Content-Security-Policy'], /frame-ancestors 'self'/);
   assert.ok(!/unsafe-eval/.test(hdr['Content-Security-Policy']));
 });
 test('no inline scripts or event handlers in the page (CSP forbids them)', () => {

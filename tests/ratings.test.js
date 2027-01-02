@@ -25,4 +25,5 @@ test('displayed ratings reward elite and triple-double seasons without inflating
   assert.ok(all[all.length - 1] <= 99);
   assert.ok(all.filter(v => v >= 97).length < 40, 'very few 97+');
   assert.ok(all.filter(v => v >= 95).length >= 25, 'MVP-level seasons reach 95+');
+  w.close();   // the phone layout keeps timers running (tips, menu prompts)
 });

@@ -18,4 +18,5 @@ test('page boots as a guest and offers Google sign-in', async () => {
   assert.match(w.document.getElementById('acct').innerHTML, /Sign in(<span class="lg"> with Google<\/span>)?/);
   assert.match(w.document.getElementById('app').innerHTML, /Start draft/);
   assert.ok(!/claude\.ai/.test(w.document.body.innerHTML));
+  w.close();   // the phone layout keeps timers running (tips, menu prompts)
 });

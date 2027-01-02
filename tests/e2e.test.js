@@ -10,7 +10,8 @@ import { memStore } from './helpers/memstore.js';
 async function run(signedIn, comp = 'nba') {
   const dir = new URL('../public/', import.meta.url), store = memStore(), calls = [];
   const html = readFileSync(new URL('index.html', dir), 'utf8').replace(/<script src="[^"]+"><\/script>/g, '').replace(/<link[^>]+googleapis[^>]*>/g, '');
-  const dom = new JSDOM(html, { runScripts: 'outside-only', url: 'https://example.com/', pretendToBeVisual: true });
+  const dom = new JSDOM(html, { runScripts: 'outside-only', url: 'https://example.com/?web=1',   // these drive the old website layout (still there as ?web=1)
+    pretendToBeVisual: true });
   const w = dom.window, data = { nba: readFileSync(new URL('data.json', dir), 'utf8'), el: readFileSync(new URL('data-el.json', dir), 'utf8') };
   w.setTimeout = (f) => setTimeout(f, 0);
   w.alert = () => {}; if (!w.crypto || !w.crypto.getRandomValues) Object.defineProperty(w, 'crypto', { value: globalThis.crypto });

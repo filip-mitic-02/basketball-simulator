@@ -6,7 +6,8 @@ import { JSDOM } from 'jsdom';
 test('draft screen shows jersey cards and ratings, and hides ratings in Hard mode', async () => {
   const dir = new URL('../public/', import.meta.url);
   const html = readFileSync(new URL('index.html', dir), 'utf8').replace(/<script src="[^"]+"><\/script>/g, '').replace(/<link[^>]+googleapis[^>]*>/g, '');
-  const dom = new JSDOM(html, { runScripts: 'outside-only', url: 'https://example.com/', pretendToBeVisual: true });
+  const dom = new JSDOM(html, { runScripts: 'outside-only', url: 'https://example.com/?web=1',   // these drive the old website layout (still there as ?web=1)
+    pretendToBeVisual: true });
   const w = dom.window;
   w.scrollTo = () => {};
   const data = readFileSync(new URL('data.json', dir), 'utf8');
