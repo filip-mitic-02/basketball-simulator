@@ -456,10 +456,12 @@
   // Google Play rating prompt (In-App Review plugin, app build 6 and newer). Marked only after a strong saved season, once the player
   // has finished at least 3, and at most once every 60 days from our side (Google also limits how often it really appears).
   // It opens when the player goes back to the menu, so it never lands on top of an ad or the season rewards.
-  function reviewMark(v, good) {
+  function reviewMark(v, good, champ) {
     if (!NATIVE || !v || (v.state !== 'saved' && v.state !== 'guest')) return;
     const R = cget('review') || { n: 0, at: 0 }; R.n = (R.n || 0) + 1;
-    if (good && R.n >= 2 && Date.now() - (R.at || 0) > 60 * 864e5) R.due = 1;   // kept on the phone, so Back or closing the app does not lose it
+    const gap = Date.now() - (R.at || 0) > 60 * 864e5;
+    if (gap && (champ || (good && R.n >= 2))) R.due = 1;   // kept on the phone, so Back or closing the app does not lose it
+    S.reviewNow = !!(champ && R.due);                       // a title: ask the moment the rewards are closed, while it feels good
     cset('review', R);
   }
   function reviewAsk() {
@@ -1150,7 +1152,8 @@
   }
   function acctApp() {
     const p = S.prog, li = (ic, t, sub, a, cls) => `<button class="d6li ${cls || ''}" data-a="${a}"><span class="ic">${ic}</span><span class="t">${t}${sub ? `<small>${sub}</small>` : ''}</span><span class="ch">${D6.chev}</span></button>`;
-    const game = `<div class="d6grp"><div class="gh">Game</div>${li(D6.book, 'Rules', 'How the draft, season and playoffs work', 'acctrules')}${li(D6.bulb, 'Show tips again', 'The short hints on each screen', 'tipsreset')}</div>`;
+    const rate = NATIVE && nativePlugin('AppUpdate') ? li(D6.star, 'Rate Perfect Season', 'Leave a rating on Google Play', 'rateapp', 'rate') : '';
+    const game = `<div class="d6grp"><div class="gh">Game</div>${rate}${li(D6.book, 'Rules', 'How the draft, season and playoffs work', 'acctrules')}${li(D6.bulb, 'Show tips again', 'The short hints on each screen', 'tipsreset')}</div>`;
     // Website only: a contact row and the Android app (the app itself already is the Android app).
     const mail = NATIVE ? '' : `<a class="d6li" href="mailto:perfectseasongames@gmail.com"><span class="ic">${D6.mail}</span><span class="t">Contact<small>perfectseasongames@gmail.com</small></span><span class="ch">${D6.chev}</span></a>`;
     const droid = NATIVE ? '' : `<div class="d6grp"><div class="gh">Android app</div><div class="d6app">${playBtn()}<span>Same account.<br>Play anywhere.</span></div></div>`;
@@ -2207,7 +2210,7 @@
         else if (endRun && !S.run) { if (runId) dropDone(runId); else clearRun(); }
         if (S.acct) gate.then(() => xpOv(verdictRw(v)));
         showVerdict(v);
-        reviewMark(v, champ || r.w >= G * 0.6);
+        reviewMark(v, champ || r.w >= G * 0.6, champ);
         // In the app the ad waits until the rewards overlay is closed; if it was closed before the server answered, it comes now.
         if (v.state === 'saved' || v.state === 'guest') { if (APP && v.reward && !S.xpClosed) S.pendingAd = true; else setTimeout(() => window.Ads && Ads.interstitial(), 1200); }
       });
@@ -2253,6 +2256,7 @@
   function scrollToEl(id) { const el = document.getElementById(id); if (el) { const y = el.getBoundingClientRect().top + window.scrollY - 90; window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' }); } }
   function xpDone() {
     window.scrollTo(0, 0); S.xpClosed = true; document.body.classList.remove('endveil');
+    if (S.reviewNow) { S.reviewNow = false; if (reviewAsk()) { S.pendingAd = false; S.prompted = true; } }   // no ad on top of the rating card
     if (S.pendingAd) { S.pendingAd = false; setTimeout(() => window.Ads && Ads.interstitial(), 250); }
     sharePrepSoon(1500);
   }
@@ -4299,6 +4303,8 @@
       }
       go('menu');
     },
+    // Account > Rate: the Play Store page of the app (Google asks for a store link here, not the in-app rating card).
+    rateapp() { const U = nativePlugin('AppUpdate'); if (!U) return; T('rate_click'); try { U.openAppStore().catch(() => { }); } catch (e) { } },
     appupdate() {
       closeModal(); const U = nativePlugin('AppUpdate'), i = S.updInfo || {}; if (!U) return; T('update_click');
       (i.immediateUpdateAllowed ? U.performImmediateUpdate() : U.openAppStore()).catch(() => { try { U.openAppStore().catch(() => { }); } catch (e) { } });
